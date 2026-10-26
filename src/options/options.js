@@ -39,6 +39,7 @@
     const cfg = await XAI.getConfig();
     localize(cfg.uiLang || 'auto');
     fillForm(cfg);
+    updateProxyAvailability();
 
     bind();
     showTip();
@@ -205,7 +206,18 @@
     if (warn) warn.style.display = mode === 'direct' ? '' : 'none';
     // 非 auto 且非 direct 时提示风险
     const note = $('netNote');
-    if (note) note.style.display = '';
+    if (note) note.style.display = proxySupported() ? '' : 'none';
+  }
+
+  function proxySupported() {
+    return !!(XAI.proxy && XAI.proxy.isAvailable && XAI.proxy.isAvailable());
+  }
+
+  function updateProxyAvailability() {
+    const controls = $('proxyControls');
+    const note = $('proxyUnsupported');
+    if (controls) controls.style.display = proxySupported() ? '' : 'none';
+    if (note) note.style.display = proxySupported() ? 'none' : '';
   }
 
   function proxyValues(cfg) {
@@ -303,6 +315,9 @@
     });
 
     $('proxyDiag').addEventListener('click', onDiag);
+
+    // Orion iOS does not implement chrome.proxy. Avoid issuing unsupported API calls.
+    if (!proxySupported()) return;
 
     // 启动时读一次当前状态
     chrome.runtime

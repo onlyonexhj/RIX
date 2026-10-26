@@ -116,6 +116,12 @@ The direct comparison runs only when the current fixed proxy rules can be preser
 
 The settings page opens automatically after the first installation.
 
+Chrome desktop requires version 121 or later.
+
+### Orion on iPhone and iPad
+
+Use the same RIX installer; no separate build is needed. In Orion settings, enable Chrome extensions, then add RIX from Orion’s Extensions page (from the Chrome Web Store or the project ZIP). Open X and select Reply to show the panel as a mobile bottom sheet. Orion on iOS does not expose the extension proxy API, so proxy controls are hidden and AI requests use Orion’s current network connection. Orion’s iOS extension support is still in beta; use the latest Orion release.
+
 ### Configuration
 
 1. Select the extension icon, then **All settings**.

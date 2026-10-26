@@ -20,6 +20,16 @@
   const XAI = (root.XAI = root.XAI || {});
   const P = (XAI.proxy = {});
 
+  P.isAvailable = function isAvailable() {
+    const nav = root.navigator || (typeof navigator !== 'undefined' ? navigator : null);
+    const ios = !!(nav && (/iPhone|iPad|iPod/i.test(nav.userAgent || '') ||
+      (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1)));
+    if (ios || typeof chrome === 'undefined') return false;
+    const settings = chrome.proxy && chrome.proxy.settings;
+    return !!(settings && typeof settings.get === 'function' &&
+      typeof settings.set === 'function' && typeof settings.clear === 'function');
+  };
+
   // 诊断的临时规则、用户应用和清除操作必须按顺序执行，避免旧诊断覆盖新设置。
   let pending = Promise.resolve();
   function serialize(operation) {
@@ -105,7 +115,7 @@
   };
 
   async function applySettings(cfg, extraHosts) {
-    if (!chrome.proxy || !chrome.proxy.settings) {
+    if (!P.isAvailable()) {
       return { ok: false, message: '当前环境不支持 chrome.proxy（service worker 不可用）' };
     }
     // system 仍然会覆盖浏览器/命令行代理；auto 必须真正交还控制权。
@@ -145,7 +155,7 @@
 
   /** 读取当前生效的代理配置（用于设置页展示真实状态） */
   P.get = async function get() {
-    if (!chrome.proxy || !chrome.proxy.settings) {
+    if (!P.isAvailable()) {
       return { ok: false, message: '不可用' };
     }
     try {
@@ -171,7 +181,7 @@
   };
 
   async function clearSettings() {
-    if (!chrome.proxy || !chrome.proxy.settings) return { ok: false, message: '不可用' };
+    if (!P.isAvailable()) return { ok: false, message: '不可用' };
     try {
       await chrome.proxy.settings.clear({});
       return { ok: true, message: '已清除扩展的代理覆盖，恢复浏览器原有配置' };
@@ -230,7 +240,7 @@
       });
       return results;
     };
-    if (!chrome.proxy || !chrome.proxy.settings) return skip('当前环境不支持代理设置');
+    if (!P.isAvailable()) return skip('当前环境不支持代理设置');
 
     // 2) 保留原有代理服务器和其他 bypass，仅让 API 域名直连。
     const apiHost = P.extractHost(cfg.baseUrl);

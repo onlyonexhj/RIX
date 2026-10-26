@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title data-i18n="RIX · 设置">RIX · 设置</title>
   <link rel="stylesheet" href="options.css" />
 </head>
@@ -117,6 +118,10 @@
         </div>
         <p class="tip" data-i18n="开启后 AI 边生成边显示第一条，网络慢时体感提升明显。">开启后 AI 边生成边显示第一条，网络慢时体感提升明显。</p>
 
+        <div class="tip tip--info" id="proxyUnsupported" style="display:none" data-i18n="Orion iOS 不提供扩展代理 API；RIX 会使用 Orion 当前的网络设置。">Orion iOS 不提供扩展代理 API；RIX 会使用 Orion 当前的网络设置。</div>
+
+        <div id="proxyControls">
+
         <div class="row">
           <label class="lb" data-i18n="代理模式">代理模式</label>
           <select id="proxyMode" class="in">
@@ -163,6 +168,7 @@
           <button class="btn btn--ghost2" id="proxyClear" type="button" data-i18n="恢复默认">恢复默认</button>
         </div>
         <div id="diagOut" class="diag" style="display:none"></div>
+        </div>
       </section>
 
       <!-- ========== 生成偏好 ========== -->

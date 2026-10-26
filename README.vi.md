@@ -116,6 +116,12 @@ Chỉ có thể so sánh kết nối trực tiếp một cách an toàn khi trì
 
 Trang cài đặt sẽ tự mở khi cài lần đầu.
 
+Chrome trên máy tính cần phiên bản 121 trở lên.
+
+### Orion trên iPhone và iPad
+
+Dùng cùng bộ cài RIX, không cần bản riêng. Trong cài đặt Orion, bật tiện ích Chrome rồi thêm RIX từ trang Extensions của Orion (qua Chrome Web Store hoặc tệp ZIP của dự án). Mở X và nhấn Trả lời để hiện bảng ở cạnh dưới màn hình. Orion trên iOS không cung cấp API proxy cho tiện ích, vì vậy các tùy chọn proxy sẽ được ẩn và yêu cầu AI dùng kết nối mạng hiện tại của Orion. Hỗ trợ tiện ích trên Orion iOS vẫn đang thử nghiệm; hãy dùng phiên bản Orion mới nhất.
+
 ### Cấu hình
 
 1. Nhấp biểu tượng tiện ích → «Tất cả cài đặt»

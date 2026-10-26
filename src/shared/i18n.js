@@ -122,6 +122,7 @@
     ['识别推文图片（把图片发给模型看；需模型支持视觉，如 GLM-4V / GPT-4o / Claude）', 'Analyze post images (sends images to a vision model such as GLM-4V / GPT-4o / Claude)', 'ポストの画像を解析する（GLM-4V / GPT-4o / Claude などの画像対応モデルに送信）', 'Nhận diện ảnh trong bài đăng (gửi ảnh cho mô hình có thị giác như GLM-4V / GPT-4o / Claude)', '게시물 이미지 분석 (GLM-4V / GPT-4o / Claude 등 이미지 지원 모델로 전송)'],
     ['测试连接', 'Test connection', '接続テスト', 'Kiểm tra kết nối', '연결 테스트'],
     ['2 · 网络与代理', '2 · Network and proxy', '2 · ネットワークとプロキシ', '2 · Mạng và proxy', '2 · 네트워크 및 프록시'],
+    ['Orion iOS 不提供扩展代理 API；RIX 会使用 Orion 当前的网络设置。', 'Orion on iOS does not expose the proxy extension API. RIX will use Orion’s current network settings.', 'Orion iOS では拡張機能向けのプロキシ API が提供されていないため、RIX は Orion の現在のネットワーク設定を使用します。', 'Orion trên iOS không cung cấp API proxy cho tiện ích. RIX sẽ dùng cài đặt mạng hiện tại của Orion.', 'Orion iOS는 확장 프로그램용 프록시 API를 제공하지 않습니다. RIX는 Orion의 현재 네트워크 설정을 사용합니다.'],
     ['挂 VPN 觉得慢？先看这两条：', 'Slow while using a VPN? Try these tips:', 'VPN 利用中に遅い場合は、次の点を確認してください：', 'Chậm khi dùng VPN? Hãy xem hai gợi ý này:', 'VPN 사용 중 느린가요? 다음을 확인하세요:'],
     ['流式输出', 'Streaming', 'ストリーミング', 'Truyền trực tuyến', '스트리밍 출력'],
     ['开启（强烈推荐，感知延迟最低）', 'On (recommended for quicker visible results)', 'オン（推奨：結果をすばやく表示）', 'Bật (khuyến nghị để thấy kết quả sớm hơn)', '켜기 (빠른 결과 표시를 위해 권장)'],

@@ -106,6 +106,7 @@
   box-shadow:0 12px 40px rgba(0,0,0,.55);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
   display:none;flex-direction:column;overflow:hidden;animation:xaiIn .16s ease-out}
 .xai-panel.is-open{display:flex}
+.xai-panel.is-mobile{max-width:none;border-radius:16px;box-shadow:0 12px 42px rgba(0,0,0,.5);padding-bottom:env(safe-area-inset-bottom,0px)}
 @keyframes xaiIn{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
 .xai-panel *{box-sizing:border-box}
 
@@ -179,7 +180,7 @@
   animation:xaiSpin .7s linear infinite;flex:none}
 @keyframes xaiSpin{to{transform:rotate(360deg)}}
 
-.xai-list{padding:4px 8px 10px;overflow-y:auto;flex:1;min-height:60px}
+.xai-list{padding:4px 8px 10px;overflow-y:auto;flex:1;min-height:60px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .xai-it{position:relative;border:1px solid #2f3b47;border-radius:12px;padding:10px 12px;margin:6px 4px;
   cursor:pointer;transition:.13s;background:#0f1620}
 .xai-it:hover{border-color:#1d9bf0;background:#16212c;transform:translateY(-1px)}
@@ -215,6 +216,13 @@
 .xai-toast.is-in{opacity:1;transform:none}
 .xai-toast--ok{border-color:#00ba7c;color:#00e39b}
 .xai-toast--err{border-color:#f4212e;color:#ff7a85}
+@media (max-width:820px){
+  .xai-panel.is-mobile .xai-hd__reset,.xai-panel.is-mobile .xai-hd__grab{display:none}
+  .xai-panel.is-mobile .xai-hd{padding-top:9px;padding-bottom:9px}
+  .xai-panel.is-mobile .xai-src{max-height:64px}
+  .xai-panel.is-mobile .xai-btn,.xai-panel.is-mobile .xai-it{min-height:42px}
+  .xai-panel.is-mobile .xai-it{padding:9px 11px}
+}
 `;
 
   function build() {
@@ -405,6 +413,14 @@
     window.addEventListener('resize', () => {
       if (state.open) schedulePosition();
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        if (state.open) schedulePosition();
+      });
+      window.visualViewport.addEventListener('scroll', () => {
+        if (state.open) schedulePosition();
+      });
+    }
   }
 
   function markOn(wrap, btn) {
@@ -434,6 +450,8 @@
     let moved = false;
 
     const onDown = (e) => {
+      const viewportWidth = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+      if (viewportWidth <= 820) return;
       // 点在按钮上就不拖
       if (e.target.closest('button, select, label')) return;
       if (e.button !== undefined && e.button !== 0) return;
@@ -657,6 +675,30 @@
     const c = state.composer;
     if (!host || !state.open) return;
 
+    const viewport = window.visualViewport;
+    const vw = viewport ? viewport.width : window.innerWidth;
+    const vh = viewport ? viewport.height : window.innerHeight;
+    const vx = viewport ? viewport.offsetLeft : 0;
+    const vy = viewport ? viewport.offsetTop : 0;
+    if (vw <= 820) {
+      state.pinned = false;
+      host.classList.add('is-mobile');
+      host.style.left = Math.round(vx + 8) + 'px';
+      host.style.right = 'auto';
+      host.style.width = Math.max(240, Math.round(vw - 16)) + 'px';
+      host.style.maxHeight = Math.max(180, Math.min(560, Math.round(vh * 0.72))) + 'px';
+      host.style.bottom = 'auto';
+      host.style.top = Math.round(vy + Math.max(8, vh - host.offsetHeight - 8)) + 'px';
+      return;
+    }
+
+    host.classList.remove('is-mobile');
+    host.style.right = '';
+    host.style.bottom = '';
+    host.style.width = '';
+    host.style.maxHeight = '';
+    host.style.paddingBottom = '';
+
     // 用户拖过面板 -> 尊重手动位置，不再自动跟随。
     // 但窗口尺寸变化后要修正，避免面板跑到屏幕外。
     if (state.pinned) {
@@ -673,8 +715,6 @@
 
     const W = host.offsetWidth || 420;
     const H = host.offsetHeight || 420;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
     const GAP = 14;
 
     if (!c) {

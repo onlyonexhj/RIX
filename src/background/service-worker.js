@@ -13,12 +13,17 @@
  */
 'use strict';
 
-importScripts(
-  '../shared/config.js',
-  '../shared/utils.js',
-  '../shared/prompt.js',
-  '../shared/proxy.js'
-);
+// Chrome MV3 loads this file as a service worker; Orion's iOS WebExtension
+// runtime uses the scripts array in manifest.background and loads dependencies
+// before this file. Keep both execution modes in the same installer.
+if (typeof importScripts === 'function') {
+  importScripts(
+    '../shared/config.js',
+    '../shared/utils.js',
+    '../shared/prompt.js',
+    '../shared/proxy.js'
+  );
+}
 
 const XAI = self.XAI;
 // 提示词构建已抽到 shared/prompt.js（settings 预览与实际发送共用同一份逻辑）
@@ -57,7 +62,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case 'xai:setConfig':
       XAI.setConfig(msg.payload || {})
         .then(async (cfg) => {
-          if (msg.payload && (msg.payload.enabled === false || msg.payload.proxyMode === 'auto')) {
+          if (XAI.proxy.isAvailable() && msg.payload &&
+              (msg.payload.enabled === false || msg.payload.proxyMode === 'auto')) {
             const result = await XAI.proxy.clear();
             if (!result.ok) throw new Error('配置已保存，但清理代理失败：' + result.message);
           }
@@ -70,7 +76,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case 'xai:resetConfig':
       XAI.resetConfig()
         .then(async (cfg) => {
-          const result = await XAI.proxy.clear();
+          const result = XAI.proxy.isAvailable()
+            ? await XAI.proxy.clear()
+            : { ok: true, skipped: true };
           if (!result.ok) throw new Error('配置已重置，但清理代理失败：' + result.message);
           return cfg;
         })
@@ -726,7 +734,7 @@ chrome.runtime.onInstalled.addListener(async (d) => {
  *   - 用户把模式切回 auto
  * ================================================================== */
 
-chrome.runtime.onStartup.addListener(async () => {
+if (chrome.runtime.onStartup && chrome.runtime.onStartup.addListener) chrome.runtime.onStartup.addListener(async () => {
   try {
     const cfg = await XAI.getConfig();
     // 已停用或回到 auto：确保没有残留的全局代理设置
@@ -738,7 +746,7 @@ chrome.runtime.onStartup.addListener(async () => {
   }
 });
 
-chrome.runtime.onSuspend.addListener(() => {
+if (chrome.runtime.onSuspend && chrome.runtime.onSuspend.addListener) chrome.runtime.onSuspend.addListener(() => {
   // SW 即将休眠，交还控制权（下次需要时 ensureProxy 会重新应用）
   // 注意：只在 auto/停用时清理，避免用户 custom 配置被频繁打断
   XAI.getConfig()
