@@ -225,7 +225,7 @@ code {
   position: fixed; left: 0; right: 0; bottom: 0;
   background: rgba(11, 18, 25, .94); backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
-  padding: 11px 20px; display: flex; align-items: center; justify-content: flex-end; gap: 14px;
+  padding: 11px 20px; display: flex; align-items: center; justify-content: flex-start; gap: 14px;
   font-size: 12.5px; color: var(--tx3);
 }
 @media (prefers-color-scheme: light) { .ft { background: rgba(247, 249, 250, .94); } }

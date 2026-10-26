@@ -59,47 +59,17 @@ Choose **Interface language** in the reply panel, toolbar popup, or All settings
 
 ---
 
-## Slow requests or VPN connections
+## Network settings
 
-Start with step 1; it is often sufficient.
+RIX does not configure a proxy server. AI requests use the browser’s current proxy and network route; the extension does not replace, disable, or rewrite browser proxy settings. Change proxy settings in your browser or operating system.
 
-### 1. Keep streaming enabled
+After upgrading, RIX releases proxy overrides left by older versions and returns control to the browser. It does not change proxy rules afterward.
 
-Streaming is enabled by default. Without it, results appear only after the model finishes **all N replies**. With streaming, complete suggestions can appear and be used while the remaining suggestions are still being generated.
-
-Waiting time depends on the model and network. The status bar shows first-response latency to help you assess the delay.
-
-### 2. Compare network paths before changing proxy settings
-
-In **2 · Network and proxy**, select **Compare connection speed**. It checks:
-
-| Check | Meaning |
-|---|---|
-| Current network settings | Uses the browser's existing network configuration, including its active proxy or VPN path |
-| Direct AI API connection | Attempts to reach the AI endpoint while bypassing the proxy |
-
-Lower latency is faster. When a safe comparison is possible, the check preserves the existing fixed proxy server and routes for other websites, temporarily adds an AI-endpoint bypass, then restores the previous configuration.
-
-The direct comparison runs only when the current fixed proxy rules can be preserved safely. With system proxies, PAC, or proxy settings controlled by another extension, only the current route is tested and the reason for skipping the direct comparison is shown.
+The Network card only includes the **Streaming** option. When enabled, completed replies appear as the AI generates them, so you can see results sooner on slower connections.
 
 ![Network settings card](dev/screenshots/en/network.png)
 
-### 3. Choose a proxy mode
-
-| Mode | Scope | Behavior |
-|---|---|---|
-| **Follow system settings** | Does not take over browser proxy settings | Default; usually appropriate when your existing VPN or proxy already works |
-| **Direct AI requests, proxy other traffic** | Entire browser | Uses the fixed proxy you supply, bypassing it for AI domains; asks for confirmation before replacing existing routing rules |
-| **Direct connection globally** | ⚠️ Entire browser | Disables proxy routing for **all tabs**; some websites may become inaccessible; requires confirmation |
-
-> Browser `fetch()` cannot assign a proxy to an individual request. Proxy configuration therefore uses the browser-wide `chrome.proxy` API. The fixed-proxy mode uses `bypassList` to bypass AI domains while sending other traffic through your specified proxy.
->
-> The default `auto` mode does not take over browser proxy settings and releases this extension's earlier override. Both `direct` and `custom` show a confirmation explaining the scope.
-> Changes in the proxy form remain drafts until you select **Apply proxy settings**. Normal autosave does not activate them.
-> Restoring proxy defaults, resetting all settings, or disabling the extension in its settings clears this extension's proxy override and returns control to the browser.
-
 ---
-
 ## Panel controls
 
 - **Move:** drag the title bar, the row containing `⠿`. The panel stays where you place it instead of following the dialog automatically.
@@ -120,7 +90,7 @@ Chrome desktop requires version 121 or later.
 
 ### Orion on iPhone and iPad
 
-Use the same RIX installer; no separate build is needed. In Orion settings, enable Chrome extensions, then add RIX from Orion’s Extensions page (from the Chrome Web Store or the project ZIP). Open X and select Reply to show the panel as a mobile bottom sheet. Orion on iOS does not expose the extension proxy API, so proxy controls are hidden and AI requests use Orion’s current network connection. Orion’s iOS extension support is still in beta; use the latest Orion release.
+Use the same RIX installer; no separate build is needed. In Orion settings, enable Chrome extensions, then add RIX from Orion’s Extensions page (from the Chrome Web Store or the project ZIP). Open X and select Reply to show the panel as a mobile bottom sheet. Orion on iOS does not expose the extension proxy settings API. RIX does not configure a proxy, and AI requests use Orion’s current network settings. Orion’s iOS extension support is still in beta; use the latest Orion release.
 
 ### Configuration
 
@@ -210,7 +180,7 @@ src/
     i18n.js                   Five-language UI catalogs and runtime language switching
     utils.js                  Response parsing, language detection, character counts, toast
     prompt.js                 Prompt construction and interpolation for preview/generation
-    proxy.js                  Proxy configuration and application in the service worker
+    proxy.js                  One-time cleanup of proxy overrides left by older versions
   content/
     detector.js               Reply-dialog detection and post extraction
     editor.js                 Draft.js editor reading and insertion
@@ -274,7 +244,7 @@ The content script and service worker communicate over a **Port connection** usi
 ## Development and tests
 
 ```bash
-# Core parsing, language detection, lengths, escaping, prompts, proxy, module contracts
+# Core parsing, language detection, lengths, escaping, prompts, module contracts
 node tools/test-core.js
 
 # Background, settings, and content regressions with mocked network/Chrome APIs
@@ -315,7 +285,7 @@ python tools/make_icons.py
 
 **Coverage:**
 
-- **Unit tests:** parsing fallbacks, language detection, character counts, variable interpolation and validation, prompt formats and boundaries, SSE chunk/error handling, proxy modes, host extraction, and exported module contracts.
+- **Unit tests:** parsing fallbacks, language detection, character counts, variable interpolation and validation, prompt formats and boundaries, SSE chunk/error handling, host extraction, and exported module contracts.
 - **Browser tests:** dialog detection, reply-target extraction, editor insertion, Chinese/emoji/long text, replacement and clearing, suggestions, HTML escaping, media-only posts, real pointer dragging, viewport bounds, position reset, and popup/settings loading without script errors.
 
 > Static checks catch failures that can still pass `node --check`: an unclosed block comment can swallow later code, and a page can omit a required shared script. A missing dependency inside an async initializer may otherwise leave the interface partially rendered with only an unhandled rejection in the console.
@@ -342,15 +312,11 @@ X may have changed its DOM. Enable Debug logging, inspect the selectors, and upd
 
 **Generation is slow.**
 
-Keep streaming enabled so complete suggestions can appear sooner, and inspect first-response latency in the status bar. Use Compare connection speed to check network paths. A reasoning model may spend time thinking before returning visible text; use Disable deep thinking where the provider supports it, or select another model as appropriate.
+Keep streaming enabled so complete suggestions can appear sooner, and inspect first-response latency in the status bar. Check the browser’s current network or proxy settings if it remains slow. A reasoning model may spend time thinking before returning visible text; use Disable deep thinking where the provider supports it, or select another model as appropriate.
 
-**Must I configure a proxy in the extension?**
+**Does RIX configure or turn off my browser proxy?**
 
-Usually not. The default uses the browser's existing network configuration. If you choose the fixed-proxy mode, AI domains bypass your proxy and other websites use the proxy you enter. This replaces existing PAC and routing rules and requires confirmation.
-
-**Can the extension turn off my proxy?**
-
-Not without your selection and confirmation. The default does not take over your proxy. Direct connection globally affects the whole browser. The fixed-proxy alternative also changes browser-wide rules. Disabling the extension in its settings, returning to the default mode, or resetting settings releases this extension's override.
+No. AI requests use the browser's current proxy and network settings. RIX has no proxy-server form and does not change browser proxy rules. On upgrade, it releases any override left by older versions.
 
 **The panel overlaps the dialog, or I want it elsewhere.**
 

@@ -86,7 +86,7 @@ def panel_html(language, scene):
 def chrome_mock(language, scene):
     config = {
         "uiLang": language, "lang": language, "autoGenerate": False,
-        "count": 3, "style": "pro", "apiKey": "", "proxyMode": "auto",
+        "count": 3, "style": "pro", "apiKey": "",
         "persona": scene["persona"], "customInstruction": scene["instruction"],
         "systemPrompt": scene["system_prompt"], "userPrompt": "",
     }
@@ -111,9 +111,6 @@ def chrome_mock(language, scene):
               for(const fn of listeners) fn({xai_config: {oldValue, newValue: store.xai_config}}, 'local');
               return {ok: true, data: {...XAI.defaults, ...store.xai_config}};
             }
-            if(message.type === 'xai:proxyGet') return {ok: true, data: {
-              ok: true, mode: 'system', desc: '跟随系统', levelOfControl: 'controllable_by_this_extension'
-            }};
             throw new Error('Unexpected call in offline README renderer: ' + message.type);
           }
         }
@@ -181,11 +178,11 @@ async def capture_settings(context, language, scene, output):
         await expect(page.locator("#uiLang")).to_have_value(language)
         await expect(page.locator("#persona")).to_have_value(scene["persona"])
         await expect(page.locator("#systemPrompt")).to_have_value(scene["system_prompt"])
-        await expect(page.locator("#proxyState")).to_have_class("test-out is-ok")
+        await expect(page.locator("#netCard")).to_contain_text("AI 请求沿用浏览器当前代理设置")
         await stable(page)
         for selector, filename in [("#netCard", "network.png"), ("#promptCard", "prompts.png")]:
             card = page.locator(selector)
-            # Center the card so the page's fixed Save footer cannot cover it.
+            # Center the card so the page's fixed status footer cannot cover it.
             await card.evaluate("node => node.scrollIntoView({block: 'center'})")
             await stable(page)
             # Fail if controls or the custom prompt would be cut off.

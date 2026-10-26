@@ -39,10 +39,6 @@ STORE = {
                         "补充：{{customInstruction}}",
         "userPrompt": "",
         "stream": True,
-        "proxyMode": "custom",
-        "proxyScheme": "http",
-        "proxyHost": "127.0.0.1",
-        "proxyPort": 7890,
         "autoInsertFirst": False,
         "debug": False,
     }

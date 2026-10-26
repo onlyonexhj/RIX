@@ -38,15 +38,6 @@
     //   降到「第一个字约 1 秒可见」。强烈建议保持开启。
     stream: true,
 
-    // —— 代理 ——
-    // auto   = 跟随浏览器/系统默认（VPN 已在系统层生效时走这条）
-    // direct = 强制直连，绕过系统代理（适合国内直连更快的情况）
-    // custom = 指定固定代理服务器（需填 host/port）
-    proxyMode: 'auto',
-    proxyHost: '',
-    proxyPort: 0,
-    proxyScheme: 'http', // http | socks4 | socks5
-
     // —— 交互默认值 ——
     // 点击 X 原生「回复」按钮打开面板后自动请求 AI。
     // 关掉则保持老流程：面板打开后手动点「生成回复」
@@ -220,20 +211,143 @@
   XAI.storageKey = 'xai_config';
   XAI.storageSessionKey = 'xai_session';
 
+  // Orion and other WebExtension hosts may expose callback-only storage APIs.
+  // Supplying a callback and also observing a returned Promise supports both.
+  function storageCall(method, argument) {
+    return new Promise((resolve, reject) => {
+      const storage = root.chrome && root.chrome.storage && root.chrome.storage.local;
+      if (!storage || typeof storage[method] !== 'function') {
+        reject(new Error('扩展本地存储不可用'));
+        return;
+      }
+
+      let settled = false;
+      let timer;
+      const finish = (callback, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        callback(value);
+      };
+      const onComplete = (value) => {
+        const lastError = root.chrome.runtime && root.chrome.runtime.lastError;
+        if (lastError) finish(reject, new Error(lastError.message || String(lastError)));
+        else finish(resolve, method === 'set' ? true : (value || {}));
+      };
+
+      timer = setTimeout(() => finish(reject, new Error('扩展本地存储没有响应')), 5000);
+      let result;
+      try {
+        result = storage[method](argument, onComplete);
+      } catch (callbackError) {
+        // Some Promise-only wrappers reject the callback overload.
+        try {
+          result = storage[method](argument);
+        } catch (promiseError) {
+          finish(reject, promiseError || callbackError);
+          return;
+        }
+      }
+
+      if (result && typeof result.then === 'function') {
+        result.then((value) => onComplete(value), (error) => finish(reject, error));
+      } else if (result != null) {
+        onComplete(result);
+      }
+    });
+  }
+
+  XAI.storageGet = (key) => storageCall('get', key);
+  XAI.storageSet = (items) => storageCall('set', items);
+
+  /**
+   * 兼容 callback 与 Promise 两种扩展消息 API。
+   * Orion iOS 对 Promise 消息的响应偶尔为空，callback 通道可稳定接收后台 sendResponse。
+   */
+  XAI.sendRuntimeMessage = function sendRuntimeMessage(message, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const makeError = (reason, code) => {
+        const error = new Error(reason && reason.message || String(reason || '扩展后台消息失败'));
+        error.code = code;
+        return error;
+      };
+      const runtime = typeof chrome !== 'undefined' && chrome.runtime;
+      if (!runtime || typeof runtime.sendMessage !== 'function') {
+        reject(makeError('扩展后台不可用，请重新加载扩展后重试', 'XAI_BACKGROUND_UNAVAILABLE'));
+        return;
+      }
+
+      let settled = false;
+      // 请求测试和生成允许配置最长等待 600 秒，留 20 秒余量；配置保存会显式传入短超时。
+      const requestedTimeout = Number(timeoutMs);
+      const effectiveTimeout = Number.isFinite(requestedTimeout) && requestedTimeout > 0
+        ? requestedTimeout : 620000;
+      const timer = setTimeout(() => {
+        finish(reject, makeError('扩展后台未响应，请重新加载扩展后重试', 'XAI_BACKGROUND_TIMEOUT'));
+      }, effectiveTimeout);
+
+      function finish(callback, value) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        callback(value);
+      }
+
+      function onCallbackResponse(response) {
+        const lastError = runtime.lastError;
+        if (lastError) {
+          finish(reject, makeError(lastError.message, 'XAI_BACKGROUND_MESSAGE_ERROR'));
+        } else if (response == null) {
+          finish(reject, makeError('扩展后台未响应，请重新加载扩展后重试', 'XAI_BACKGROUND_NO_RESPONSE'));
+        } else {
+          finish(resolve, response);
+        }
+      }
+
+      let result;
+      try {
+        result = runtime.sendMessage(message, onCallbackResponse);
+      } catch (callbackError) {
+        // 若运行时不接受 callback 参数，回退到单参数调用。
+        try {
+          result = runtime.sendMessage(message);
+        } catch (promiseError) {
+          finish(reject, makeError(promiseError || callbackError, 'XAI_BACKGROUND_MESSAGE_ERROR'));
+          return;
+        }
+      }
+
+      if (result && typeof result.then === 'function') {
+        result.then((response) => {
+          // callback-only runtime 在 Promise 路径上可能返回 undefined；留给 callback 或超时处理。
+          if (response != null) finish(resolve, response);
+        }, (error) => {
+          finish(reject, makeError(error, 'XAI_BACKGROUND_MESSAGE_ERROR'));
+        });
+      }
+    });
+  };
+
   /** 读取配置（带默认值兜底） */
   XAI.getConfig = async function getConfig() {
     let stored = {};
     try {
-      const bag = await chrome.storage.local.get(XAI.storageKey);
-      stored = bag[XAI.storageKey] || {};
+      const bag = await XAI.storageGet(XAI.storageKey);
+      stored = Object.assign({}, bag[XAI.storageKey] || {});
     } catch (e) {
       stored = {};
     }
+    // Remove legacy proxy options. All AI requests now use the browser's existing network route.
+    delete stored.aiNetworkMode;
+    delete stored.proxyMode;
+    delete stored.proxyHost;
+    delete stored.proxyPort;
+    delete stored.proxyScheme;
     return Object.assign({}, XAI.defaults, stored);
   };
 
-  // 所有页面都由同一个 service worker 写入，避免多个页面读旧快照后相互覆盖。
-  // 无 runtime 的预览/测试环境仍可使用本地队列。
+  // 正常情况下由同一个 service worker 写入，避免多个页面读旧快照后相互覆盖。
+  // 移动浏览器未能送回后台回包时，sendConfigMessage 会退回本地存储队列。
   let configWrites = Promise.resolve();
 
   function writeConfig(patch, reset) {
@@ -244,7 +358,7 @@
     const pending = configWrites.then(async () => {
       const current = reset ? XAI.defaults : await XAI.getConfig();
       const next = Object.assign({}, current, changes);
-      await chrome.storage.local.set({ [XAI.storageKey]: next });
+      await XAI.storageSet({ [XAI.storageKey]: next });
       return next;
     });
     // 一次存储失败不能阻断后续保存；错误仍由本次调用的 Promise 返回。
@@ -253,9 +367,37 @@
   }
 
   async function sendConfigMessage(type, payload) {
-    const response = await chrome.runtime.sendMessage({ type, payload });
+    const writeLocally = async () => {
+      const reset = type === 'xai:resetConfig';
+      const cfg = await writeConfig(payload || {}, reset);
+      if ((reset || (payload && payload.enabled === false)) &&
+          XAI.proxy && XAI.proxy.clearLegacyOverride) {
+        const result = await XAI.proxy.clearLegacyOverride();
+        if (!result.ok) throw new Error('配置已保存，但清理旧代理覆盖失败：' + result.message);
+      }
+      return cfg;
+    };
+
+    let response;
+    try {
+      response = await XAI.sendRuntimeMessage({ type, payload }, 5000);
+    } catch (error) {
+      // Orion 等移动浏览器偶尔无法把后台回包送回扩展页面；存储 API 可用时直接保存配置兜底。
+      if (!error || !/^XAI_BACKGROUND_/.test(error.code || '')) throw error;
+      return writeLocally();
+    }
     if (!response || !response.ok) {
-      throw new Error((response && response.error) || '保存配置失败，请重新加载扩展');
+      // Some mobile runtimes resolve sendMessage with an empty/negative response
+      // instead of rejecting when their background worker cannot answer.
+      try {
+        return await writeLocally();
+      } catch (storageError) {
+        const backgroundError = response && response.error;
+        if (backgroundError) {
+          throw new Error(backgroundError + '；本地保存也失败：' + String((storageError && storageError.message) || storageError));
+        }
+        throw storageError;
+      }
     }
     return response.data;
   }

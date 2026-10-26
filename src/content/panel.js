@@ -808,7 +808,7 @@
         await runStream(payload, request);
         return;
       }
-      const res = await chrome.runtime.sendMessage({ type: 'xai:generate', payload });
+      const res = await XAI.sendRuntimeMessage({ type: 'xai:generate', payload });
       if (!isCurrentRequest(request)) return;
       if (!res || !res.ok) throw new Error((res && res.error) || T('未知错误'));
       onDone(res.data, request);
@@ -842,9 +842,9 @@
       request.cancelled = true;
       if (request.finishStream) request.finishStream();
       cleanupPort(request);
-      Promise.resolve(chrome.runtime.sendMessage({
+      XAI.sendRuntimeMessage({
         type: 'xai:cancel', payload: { taskId: request.id },
-      })).catch(() => {});
+      }).catch(() => {});
     }
     if (host) {
       setLoading(false);

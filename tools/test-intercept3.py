@@ -36,7 +36,7 @@ async def main():
                 chrome.storage.local.set({xai_config: {
                     enabled:true, provider:'openai',
                     baseUrl:'https://xai-mock.local/v1', apiKey:'sk-dummy',
-                    model:'glm-4.6', stream:true, proxyMode:'auto',
+                    model:'glm-4.6', stream:true,
                     count:3, style:'humor', length:'medium', lang:'zh',
                     maxTokens:4000, disableThinking:true, temperature:1
                 }}, res);

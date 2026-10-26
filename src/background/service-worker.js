@@ -2,7 +2,7 @@
  * Background Service Worker
  *
  * 职责：
- *  1. 统一代理 AI 请求（content script 受页面 CSP 限制，不能直接跨域 fetch）
+ *  1. 统一发送 AI 请求（content script 受页面 CSP 限制，不能直接跨域 fetch）
  *  2. 拼装 prompt
  *  3. 支持 OpenAI 兼容协议 + Anthropic Messages 协议
  *  4. 支持多路并发生成 + 中止（AbortController）
@@ -13,9 +13,9 @@
  */
 'use strict';
 
-// Chrome MV3 loads this file as a service worker; Orion's iOS WebExtension
-// runtime uses the scripts array in manifest.background and loads dependencies
-// before this file. Keep both execution modes in the same installer.
+// Chrome MV3 and compatible mobile WebExtension runtimes load this file as a
+// service worker. Load shared dependencies here so the manifest needs only the
+// MV3 service_worker field and remains valid for Chrome's manifest validator.
 if (typeof importScripts === 'function') {
   importScripts(
     '../shared/config.js',
@@ -29,6 +29,7 @@ const XAI = self.XAI;
 // 提示词构建已抽到 shared/prompt.js（settings 预览与实际发送共用同一份逻辑）
 const buildPrompt = XAI.buildPrompt;
 const U = XAI.utils;
+let proxyLifecycle = Promise.resolve();
 
 /* ================================================================== *
  * 消息路由
@@ -60,11 +61,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return true;
 
     case 'xai:setConfig':
-      XAI.setConfig(msg.payload || {})
+      proxyLifecycle.then(() => XAI.setConfig(msg.payload || {}))
         .then(async (cfg) => {
-          if (XAI.proxy.isAvailable() && msg.payload &&
-              (msg.payload.enabled === false || msg.payload.proxyMode === 'auto')) {
-            const result = await XAI.proxy.clear();
+          if (msg.payload && msg.payload.enabled === false) {
+            const result = await XAI.proxy.clearLegacyOverride();
             if (!result.ok) throw new Error('配置已保存，但清理代理失败：' + result.message);
           }
           return cfg;
@@ -74,11 +74,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return true;
 
     case 'xai:resetConfig':
-      XAI.resetConfig()
+      proxyLifecycle.then(() => XAI.resetConfig())
         .then(async (cfg) => {
-          const result = XAI.proxy.isAvailable()
-            ? await XAI.proxy.clear()
-            : { ok: true, skipped: true };
+          const result = await XAI.proxy.clearLegacyOverride();
           if (!result.ok) throw new Error('配置已重置，但清理代理失败：' + result.message);
           return cfg;
         })
@@ -105,39 +103,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: false, error: String((e && e.message) || e) });
       }
       return false;
-
-    case 'xai:proxyApply':
-      XAI.getConfig()
-        .then((c) => {
-          // 传入 apiHost，让 custom 模式把 AI 域名加进 bypassList
-          return XAI.proxy.apply(
-            Object.assign({}, c, { apiHost: XAI.proxy.extractHost(c.baseUrl) })
-          );
-        })
-        .then((r) => sendResponse({ ok: true, data: r }))
-        .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
-      return true;
-
-    case 'xai:proxyClear':
-      XAI.proxy.clear()
-        .then((r) => sendResponse({ ok: true, data: r }))
-        .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
-      return true;
-
-    case 'xai:proxyGet':
-      XAI.proxy.get()
-        .then((r) => sendResponse({ ok: true, data: r }))
-        .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
-      return true;
-
-    case 'xai:proxyDiagnose':
-      XAI.getConfig()
-        .then((c) => XAI.proxy.diagnose(
-          Object.assign({}, c, { apiHost: XAI.proxy.extractHost(c.baseUrl) })
-        ))
-        .then((r) => sendResponse({ ok: true, data: r }))
-        .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
-      return true;
 
     default:
       return false;
@@ -236,7 +201,7 @@ async function callOpenAI(cfg, prompt, signal) {
 
   const headers = {
     'Content-Type': 'application/json',
-    Authorization: 'Bearer ' + (cfg.apiKey || ''),
+    Authorization: 'Bearer ' + U.apiKeyForHeader(cfg.apiKey),
   };
   // OpenRouter 需要 referer 头
   if (/openrouter/i.test(base)) {
@@ -284,7 +249,7 @@ async function callAnthropic(cfg, prompt, signal) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-api-key': cfg.apiKey || '',
+      'x-api-key': U.apiKeyForHeader(cfg.apiKey),
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
@@ -332,19 +297,6 @@ function visionHint(prompt) {
   return prompt && prompt.images && prompt.images.length
     ? '（本次已附带推文图片；若当前模型不支持视觉，请在设置中关闭「识别推文图片」或改用视觉模型）'
     : '';
-}
-
-/** 所有代理写入经过 proxy 模块的同一队列，等待诊断恢复原状后再生成。 */
-async function ensureProxy(cfg) {
-  try {
-    if (!XAI.proxy || !XAI.proxy.apply) return;
-    // 传入 apiHost，让 custom 模式能把 AI 域名加进 bypassList（精准直连）
-    await XAI.proxy.apply(
-      Object.assign({}, cfg, { apiHost: XAI.proxy.extractHost(cfg.baseUrl) })
-    );
-  } catch (e) {
-    /* 代理失败不应阻断生成，降级为默认网络 */
-  }
 }
 
 /** 按 SSE 行协议读取；CRLF 即使跨 chunk 也只算一次换行。 */
@@ -449,7 +401,7 @@ async function callOpenAIStream(cfg, prompt, signal, onDelta) {
 
   const headers = {
     'Content-Type': 'application/json',
-    Authorization: 'Bearer ' + (cfg.apiKey || ''),
+    Authorization: 'Bearer ' + U.apiKeyForHeader(cfg.apiKey),
   };
   if (/openrouter/i.test(base)) {
     headers['HTTP-Referer'] = 'https://github.com/xai-reply';
@@ -524,7 +476,7 @@ async function callAnthropicStream(cfg, prompt, signal, onDelta) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-api-key': cfg.apiKey || '',
+      'x-api-key': U.apiKeyForHeader(cfg.apiKey),
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
@@ -581,6 +533,7 @@ async function handleGenerate(payload = {}) {
   let timer;
   const started = Date.now();
   try {
+    await proxyLifecycle;
     // 任务必须在第一次 await 之前登记，配置读取期间也接受取消。
     const cfg = await XAI.getConfig();
     throwIfAborted(controller.signal);
@@ -589,7 +542,6 @@ async function handleGenerate(payload = {}) {
     timer = setTimeout(() => controller.abort(), (Number(cfg.timeoutSec) || 90) * 1000);
     const prompt = buildPrompt(tweet, cfg, extra);
     const fn = cfg.provider === 'anthropic' ? callAnthropic : callOpenAI;
-    await ensureProxy(cfg);
     throwIfAborted(controller.signal);
     const raw = await fn(cfg, prompt, controller.signal);
 
@@ -645,6 +597,7 @@ async function handleGenerateStream(port, payload = {}) {
   };
 
   try {
+    await proxyLifecycle;
     // 在读取配置前监听断开，避免面板已关闭后仍然启动收费请求。
     port.onDisconnect.addListener(onDisconnect);
     const cfg = await XAI.getConfig();
@@ -661,7 +614,6 @@ async function handleGenerateStream(port, payload = {}) {
     };
 
     const fnStream = cfg.provider === 'anthropic' ? callAnthropicStream : callOpenAIStream;
-    await ensureProxy(cfg);
     throwIfAborted(controller.signal);
     const raw = await fnStream(cfg, prompt, controller.signal, onDelta);
 
@@ -694,6 +646,7 @@ async function handleGenerateStream(port, payload = {}) {
 
 /** 设置页「测试连接」 */
 async function handleTest(cfgIn) {
+  await proxyLifecycle;
   const cfg = cfgIn ? Object.assign(await XAI.getConfig(), cfgIn) : await XAI.getConfig();
   if (!cfg.apiKey) throw new Error('请先填写 API Key');
 
@@ -717,41 +670,42 @@ async function handleTest(cfgIn) {
   }
 }
 
-chrome.runtime.onInstalled.addListener(async (d) => {
-  if (d.reason === 'install') {
-    await chrome.storage.local.set({ [XAI.storageKey]: XAI.defaults });
-    chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html') + '#welcome' });
-  }
-});
-
-/* ================================================================== *
- * 安全网：不要永久霸占用户的代理设置
- *
- * chrome.proxy 改的是浏览器全局规则。如果用户选了 direct/custom，
- * 之后停用或卸载了扩展，设置可能残留，导致浏览器一直不走代理。
- * 所以在以下时机主动交还控制权：
- *   - 扩展停用时（onSuspend / onStartup 时若配置已停用）
- *   - 用户把模式切回 auto
- * ================================================================== */
-
-if (chrome.runtime.onStartup && chrome.runtime.onStartup.addListener) chrome.runtime.onStartup.addListener(async () => {
-  try {
-    const cfg = await XAI.getConfig();
-    // 已停用或回到 auto：确保没有残留的全局代理设置
-    if (!cfg.enabled || (cfg.proxyMode || 'auto') === 'auto') {
-      await XAI.proxy.clear();
+chrome.runtime.onInstalled.addListener((details) => {
+  proxyLifecycle = (async () => {
+    try {
+      if (details.reason === 'install') {
+        await XAI.storageSet({ [XAI.storageKey]: XAI.defaults });
+      } else {
+        // Remove obsolete proxy-mode fields from older RIX versions.
+        const cfg = await XAI.getConfig();
+        await XAI.storageSet({ [XAI.storageKey]: cfg });
+      }
+    } finally {
+      // Release any persistent whole-browser override from older RIX versions.
+      const result = await XAI.proxy.clearLegacyOverride();
+      if (!result.ok) throw new Error(result.message);
     }
-  } catch (e) {
-    /* noop */
-  }
+
+    if (details.reason === 'install') {
+      chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html') + '#welcome' });
+    }
+  })().catch((error) => {
+    console.error('Could not migrate RIX settings or release an old proxy override:', error);
+  });
 });
 
-if (chrome.runtime.onSuspend && chrome.runtime.onSuspend.addListener) chrome.runtime.onSuspend.addListener(() => {
-  // SW 即将休眠，交还控制权（下次需要时 ensureProxy 会重新应用）
-  // 注意：只在 auto/停用时清理，避免用户 custom 配置被频繁打断
-  XAI.getConfig()
-    .then((cfg) => {
-      if (!cfg.enabled || (cfg.proxyMode || 'auto') === 'auto') return XAI.proxy.clear();
-    })
-    .catch(() => {});
-});
+/* Clear a legacy proxy override left by an older RIX version. */
+if (chrome.runtime.onStartup && chrome.runtime.onStartup.addListener) {
+  chrome.runtime.onStartup.addListener(() => {
+    proxyLifecycle = proxyLifecycle.then(async () => {
+      const result = await XAI.proxy.clearLegacyOverride();
+      if (!result.ok) throw new Error(result.message);
+    }).catch((error) => console.warn('Could not release a legacy RIX proxy override:', error));
+  });
+}
+
+if (chrome.runtime.onSuspend && chrome.runtime.onSuspend.addListener) {
+  chrome.runtime.onSuspend.addListener(() => {
+    XAI.proxy.clearLegacyOverride().catch(() => {});
+  });
+}

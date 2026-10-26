@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RIX",
   "short_name": "RIX",
-  "version": "1.0.3",
+  "version": "1.0.9",
   "description": "在 X 推文时间线点击回复气泡后，用 AI 生成多条回复候选，一键回填到发帖输入框。",
   "minimum_chrome_version": "121",
   "permissions": [
@@ -26,14 +26,7 @@
     "http://localhost/*"
   ],
   "background": {
-    "service_worker": "src/background/service-worker.js",
-    "scripts": [
-      "src/shared/config.js",
-      "src/shared/utils.js",
-      "src/shared/prompt.js",
-      "src/shared/proxy.js",
-      "src/background/service-worker.js"
-    ]
+    "service_worker": "src/background/service-worker.js"
   },
   "content_scripts": [
     {

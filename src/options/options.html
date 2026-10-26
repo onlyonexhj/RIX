@@ -103,11 +103,10 @@
         </div>
       </section>
 
-      <!-- ========== 网络 / 代理 ========== -->
+      <!-- ========== 网络 ========== -->
       <section class="card" id="netCard">
-        <h2 class="card__t" data-i18n="2 · 网络与代理">2 · 网络与代理</h2>
-
-        <div class="tip tip--info" style="display:none" id="netNote" data-i18n="💡 挂 VPN 觉得慢？先看这两条： ① 保持流式输出开启 —— 完成的候选会先显示，不必等待全部生成完；实际速度取决于模型与网络； ② 下面可以检测当前网络；仅在现有固定代理可安全保留时对比 AI 直连。">💡 挂 VPN 觉得慢？先看这两条： ① 保持流式输出开启 —— 完成的候选会先显示，不必等待全部生成完；实际速度取决于模型与网络； ② 下面可以检测当前网络；仅在现有固定代理可安全保留时对比 AI 直连。</div>
+        <h2 class="card__t" data-i18n="2 · 网络">2 · 网络</h2>
+        <p class="tip tip--info" data-i18n="AI 请求沿用浏览器当前代理设置；RIX 不会修改代理，也无需在 RIX 中单独配置。">AI 请求沿用浏览器当前代理设置；RIX 不会修改代理，也无需在 RIX 中单独配置。</p>
 
         <div class="row">
           <label class="lb" data-i18n="流式输出">流式输出</label>
@@ -117,60 +116,7 @@
           </select>
         </div>
         <p class="tip" data-i18n="开启后 AI 边生成边显示第一条，网络慢时体感提升明显。">开启后 AI 边生成边显示第一条，网络慢时体感提升明显。</p>
-
-        <div class="tip tip--info" id="proxyUnsupported" style="display:none" data-i18n="Orion iOS 不提供扩展代理 API；RIX 会使用 Orion 当前的网络设置。">Orion iOS 不提供扩展代理 API；RIX 会使用 Orion 当前的网络设置。</div>
-
-        <div id="proxyControls">
-
-        <div class="row">
-          <label class="lb" data-i18n="代理模式">代理模式</label>
-          <select id="proxyMode" class="in">
-            <option value="auto" data-i18n="使用浏览器原有代理设置（推荐，释放扩展控制）">使用浏览器原有代理设置（推荐，释放扩展控制）</option>
-            <option value="custom" data-i18n="固定代理 + AI 域名直连（替换浏览器代理规则）">固定代理 + AI 域名直连（替换浏览器代理规则）</option>
-            <option value="direct" data-i18n="全局直连（会关掉整个浏览器的代理）">全局直连（会关掉整个浏览器的代理）</option>
-          </select>
-        </div>
-
-        <p class="tip tip--danger" id="directWarn" style="display:none" data-i18n="🚨 「全局直连」会影响整个浏览器，不只是本扩展。 一旦应用，你所有标签页的流量都不再走代理 —— 正在看的其他网站也可能打不开。 若要保留其他站点的代理，需要核对并使用上面的固定代理模式。 固定代理也会替换浏览器现有的 PAC、分流与绕过规则。">🚨 「全局直连」会影响整个浏览器，不只是本扩展。 一旦应用，你所有标签页的流量都不再走代理 —— 正在看的其他网站也可能打不开。 若要保留其他站点的代理，需要核对并使用上面的固定代理模式。 固定代理也会替换浏览器现有的 PAC、分流与绕过规则。</p>
-
-        <div id="proxyCustom" style="display:none">
-          <div class="row2">
-            <div class="row">
-              <label class="lb" data-i18n="代理类型">代理类型</label>
-              <select id="proxyScheme" class="in">
-                <option value="http">HTTP</option>
-                <option value="socks5">SOCKS5</option>
-                <option value="socks4">SOCKS4</option>
-              </select>
-            </div>
-            <div class="row">
-              <label class="lb" data-i18n="端口">端口</label>
-              <input id="proxyPort" class="in" type="number" min="1" max="65535" placeholder="7890" />
-            </div>
-          </div>
-          <div class="row">
-            <label class="lb" data-i18n="代理主机">代理主机</label>
-            <input id="proxyHost" class="in" type="text" spellcheck="false" placeholder="127.0.0.1" />
-          </div>
-          <p class="tip" data-i18n="填你原本在用的代理地址（Clash / v2ray 本地端口，常见 7890 / 1080）。 应用后：AI 接口域名直连，其余网站全部走这个固定代理。 此设置会替换整个浏览器的现有 PAC、分流及绕过规则，请确认它适合所有标签页。">填你原本在用的代理地址（Clash / v2ray 本地端口，常见 7890 / 1080）。 应用后：AI 接口域名直连，其余网站全部走这个固定代理。 此设置会替换整个浏览器的现有 PAC、分流及绕过规则，请确认它适合所有标签页。</p>
-        </div>
-
-        <p class="tip tip--info" data-i18n="技术限制：浏览器 fetch 无法给单个请求指定代理，只能通过 chrome.proxy 改规则。 代理字段仅作草稿，点「应用代理设置」并确认后才保存及生效；普通保存、测试和测速不会应用草稿。 点下方「恢复默认」可释放扩展的代理控制，回到浏览器原有设置。">技术限制：浏览器 fetch 无法给单个请求指定代理，只能通过 chrome.proxy 改规则。 代理字段仅作草稿，点「应用代理设置」并确认后才保存及生效；普通保存、测试和测速不会应用草稿。 点下方「恢复默认」可释放扩展的代理控制，回到浏览器原有设置。</p>
-
-        <div class="row">
-          <label class="lb" data-i18n="当前生效状态">当前生效状态</label>
-          <div class="test-out" id="proxyState" data-i18n="检测中…">检测中…</div>
-        </div>
-
-        <div class="act">
-          <button class="btn btn--ghost2" id="proxyApply" type="button" data-i18n="应用代理设置">应用代理设置</button>
-          <button class="btn btn--ghost2" id="proxyDiag" type="button" data-i18n="测速对比">测速对比</button>
-          <button class="btn btn--ghost2" id="proxyClear" type="button" data-i18n="恢复默认">恢复默认</button>
-        </div>
-        <div id="diagOut" class="diag" style="display:none"></div>
-        </div>
       </section>
-
       <!-- ========== 生成偏好 ========== -->
       <section class="card">
         <h2 class="card__t" data-i18n="3 · 生成偏好（面板里的默认值）">3 · 生成偏好（面板里的默认值）</h2>
@@ -292,8 +238,7 @@
     </main>
 
     <footer class="ft">
-      <span id="saveState" data-i18n="普通设置自动保存；代理设置需单独应用">普通设置自动保存；代理设置需单独应用</span>
-      <button class="btn btn--pri btn--sm" id="save" type="button" data-i18n="保存">保存</button>
+      <span id="saveState" aria-live="polite" data-i18n="设置修改后自动保存">设置修改后自动保存</span>
     </footer>
   </div>
 

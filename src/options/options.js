@@ -1,6 +1,6 @@
 /**
  * 设置页逻辑：绑定表单 ↔ 配置。
- * 普通配置自动保存（防抖）；代理配置仅在明确应用后保存。
+ * 设置修改后自动保存。
  */
 (function () {
   'use strict';
@@ -19,16 +19,14 @@
     'autoGenerate', 'autoInsertFirst', 'debug',
     // 提示词配置
     'promptFormat', 'persona', 'systemPrompt', 'userPrompt',
-    // 网络 / 代理
-    'stream', 'proxyMode', 'proxyHost', 'proxyPort', 'proxyScheme',
+    // 网络
+    'stream',
   ];
-  const PROXY_FIELDS = ['proxyMode', 'proxyHost', 'proxyPort', 'proxyScheme'];
 
   let saveTimer = null;
   let pendingSave = Promise.resolve();
   let resetting = false;
   let formEpoch = 0;
-  let savedProxy = {};
   let savedFields = {};
   let languageRevision = 0;
   const languageWrites = new Set();
@@ -39,11 +37,9 @@
     const cfg = await XAI.getConfig();
     localize(cfg.uiLang || 'auto');
     fillForm(cfg);
-    updateProxyAvailability();
-
     bind();
     showTip();
-    // 只同步界面语言，不覆盖本页尚未保存的表单/代理草稿。
+    // 只同步界面语言，不覆盖本页尚未保存的表单内容。
     if (chrome.storage && chrome.storage.onChanged) chrome.storage.onChanged.addListener((changes, area) => {
       const change = changes && changes[XAI.storageKey];
       if (area !== 'local' || !change) return;
@@ -121,11 +117,9 @@
     updateEnabledLabel(cfg.enabled);
     updateStyleTip(cfg.style);
     updateBaseUrlTip(cfg.baseUrl);
-    updateProxyUI(cfg);
-    savedProxy = proxyValues(cfg);
     savedFields = {};
     for (const k of FIELDS) {
-      if (!PROXY_FIELDS.includes(k) && $(k)) savedFields[k] = fieldValue(k);
+      if ($(k)) savedFields[k] = fieldValue(k);
     }
     $('preset').value = '';
   }
@@ -156,12 +150,6 @@
       setText($('peekKey'), show ? '隐藏' : '显示');
     });
 
-    $('save').addEventListener('click', async () => {
-      if (resetting) return;
-      await doSave();
-      flash($('saveState'), proxyDraftChanged() ? '其他设置已保存；代理更改需点「应用代理设置」' : '已保存 ✓');
-    });
-
     $('test').addEventListener('click', onTest);
 
     $('reset').addEventListener('click', async () => {
@@ -174,13 +162,12 @@
       $('reset').disabled = true;
       fillForm(XAI.defaults);
       try {
-        // 先排空本页已发出的保存，再由后台串行重置配置及代理。
+        // 先排空本页已发出的保存，再由后台串行重置配置并释放旧代理覆盖。
         await pendingSave.catch(() => {});
         const cfg = await XAI.resetConfig();
         fillForm(cfg);
         checkVars();
-        setText($('proxyState'), '已恢复默认代理设置，扩展已交还控制权');
-        setText($('saveState'), '普通设置自动保存；代理设置需单独应用');
+        setText($('saveState'), '已恢复默认设置');
         flash($('resetOut'), '已恢复默认，API Key 已清空', 'is-ok');
       } catch (e) {
         fillForm(await XAI.getConfig());
@@ -192,192 +179,6 @@
     });
 
     bindPromptEditor();
-    bindProxy();
-  }
-
-  /* ---------------- 网络 / 代理 ---------------- */
-
-  function updateProxyUI(cfg) {
-    const mode = cfg.proxyMode || 'auto';
-    const box = $('proxyCustom');
-    if (box) box.style.display = mode === 'custom' ? '' : 'none';
-    // 「全局直连」是高风险操作：显示醒目警告
-    const warn = $('directWarn');
-    if (warn) warn.style.display = mode === 'direct' ? '' : 'none';
-    // 非 auto 且非 direct 时提示风险
-    const note = $('netNote');
-    if (note) note.style.display = proxySupported() ? '' : 'none';
-  }
-
-  function proxySupported() {
-    return !!(XAI.proxy && XAI.proxy.isAvailable && XAI.proxy.isAvailable());
-  }
-
-  function updateProxyAvailability() {
-    const controls = $('proxyControls');
-    const note = $('proxyUnsupported');
-    if (controls) controls.style.display = proxySupported() ? '' : 'none';
-    if (note) note.style.display = proxySupported() ? 'none' : '';
-  }
-
-  function proxyValues(cfg) {
-    const values = {};
-    for (const k of PROXY_FIELDS) values[k] = cfg[k];
-    return values;
-  }
-
-  function collectProxy() {
-    return {
-      proxyMode: $('proxyMode').value,
-      proxyHost: $('proxyHost').value.trim(),
-      proxyPort: Number($('proxyPort').value) || 0,
-      proxyScheme: $('proxyScheme').value,
-    };
-  }
-
-  function proxyDraftChanged() {
-    const draft = collectProxy();
-    return PROXY_FIELDS.some((k) => draft[k] !== savedProxy[k]);
-  }
-
-  function bindProxy() {
-    $('proxyApply').addEventListener('click', async () => {
-      if (resetting) return;
-      const epoch = formEpoch;
-      const out = $('proxyState');
-      const patch = collectProxy();
-      if (patch.proxyMode === 'custom' && (!patch.proxyHost ||
-          !Number.isInteger(patch.proxyPort) || patch.proxyPort < 1 || patch.proxyPort > 65535)) {
-        flash(out, '请填写代理主机及 1–65535 之间的整数端口', 'is-err');
-        return;
-      }
-      const warning = patch.proxyMode === 'direct'
-        ? t('⚠️ 此操作会关闭整个浏览器的代理（不只本扩展）。\n\n所有标签页都会改为直连，部分网站可能打不开。\n\n确定保存并应用全局直连吗？')
-        : patch.proxyMode === 'custom'
-          ? t('⚠️ 此操作会替换整个浏览器的代理规则。\n\nAI 接口域名直连，其余网站将走 {proxy}。现有 PAC、分流和绕过规则不会保留。\n\n确定保存并应用吗？', { proxy: patch.proxyHost + ':' + patch.proxyPort })
-          : '';
-      if (warning && !confirm(warning)) {
-        flash(out, '已取消，代理更改未保存');
-        return;
-      }
-      out.className = 'test-out is-busy';
-      setText(out, '应用中…');
-      try {
-        const cfg = await doSave({ proxyPatch: patch });
-        if (resetting || epoch !== formEpoch) return;
-        savedProxy = proxyValues(cfg);
-        const res = await chrome.runtime.sendMessage({ type: 'xai:proxyApply' });
-        if (epoch !== formEpoch) return;
-        if (!res || !res.ok) throw new Error(backendText((res && res.error) || '未知错误'));
-        if (!res.data || !res.data.ok) throw new Error(backendText((res.data && res.data.message) || '代理设置失败'));
-        out.className = 'test-out ' + (res.data.ok ? 'is-ok' : 'is-err');
-        // 明确告知影响范围
-        if (res.data.scope === 'global') {
-          out.className = 'test-out is-err';
-          setText(out, '已应用｜影响范围：整个浏览器');
-        } else if (res.data.scope === 'partial') {
-          setText(out, '已应用｜影响范围：整个浏览器（AI 域名绕过，其余走固定代理）');
-        } else {
-          setText(out, '已应用｜未改变你的网络设置');
-        }
-      } catch (e) {
-        if (epoch !== formEpoch) return;
-        out.className = 'test-out is-err';
-        setText(out, '失败：{error}', { error: String((e && e.message) || e) });
-      }
-    });
-
-    $('proxyClear').addEventListener('click', async () => {
-      if (resetting) return;
-      const epoch = formEpoch;
-      const out = $('proxyState');
-      out.className = 'test-out is-busy';
-      setText(out, '恢复中…');
-      try {
-        const patch = proxyValues(XAI.defaults);
-        const cfg = await doSave({ proxyPatch: patch });
-        if (resetting || epoch !== formEpoch) return;
-        savedProxy = proxyValues(cfg);
-        for (const k of PROXY_FIELDS) $(k).value = patch[k];
-        updateProxyUI(patch);
-        const r = await chrome.runtime.sendMessage({ type: 'xai:proxyClear' });
-        if (epoch !== formEpoch) return;
-        if (!r || !r.ok || !r.data || !r.data.ok) {
-          throw new Error(backendText((r && (r.error || (r.data && r.data.message))) || '恢复代理设置失败'));
-        }
-        out.className = 'test-out is-ok';
-        setText(out, '已恢复默认｜扩展已交还控制权，不再影响你的网络');
-      } catch (e) {
-        if (epoch !== formEpoch) return;
-        out.className = 'test-out is-err';
-        setText(out, '{error}', { error: String((e && e.message) || e) });
-      }
-    });
-
-    $('proxyDiag').addEventListener('click', onDiag);
-
-    // Orion iOS does not implement chrome.proxy. Avoid issuing unsupported API calls.
-    if (!proxySupported()) return;
-
-    // 启动时读一次当前状态
-    chrome.runtime
-      .sendMessage({ type: 'xai:proxyGet' })
-      .then((r) => {
-        const out = $('proxyState');
-        if (r && r.ok && r.data && r.data.ok) {
-          out.className = 'test-out is-ok';
-          setHtml(out, () => XAI.utils.escapeHtml(t('{state}（受控级别：{level}）', {
-            state: backendText(r.data.desc || r.data.mode || '未知'), level: r.data.levelOfControl || 'unknown',
-          })));
-        } else {
-          out.className = 'test-out';
-          setHtml(out, () => XAI.utils.escapeHtml(backendText((r && r.data && r.data.message) || '读取失败')));
-        }
-      })
-      .catch(() => {
-        setText($('proxyState'), '读取失败（可能不支持 chrome.proxy）');
-      });
-  }
-
-  /** 测速对比：仅在能保留当前固定代理规则时追加 API 直连测试。 */
-  async function onDiag() {
-    if (resetting) return;
-    const epoch = formEpoch;
-    const btn = $('proxyDiag');
-    const box = $('diagOut');
-    btn.disabled = true;
-    setText(btn, '测速中…');
-    box.style.display = '';
-    setHtml(box, () => '<div class="diag__row">' + XAI.utils.escapeHtml(t('正在检测当前网络；仅在能保留现有固定代理规则时进行 API 直连对比…')) + '</div>');
-
-    try {
-      // 必须在点击事件的同步阶段发起权限请求，不能先 await 保存。
-      await beginHostPermission();
-      if (resetting || epoch !== formEpoch) return;
-      await doSave();
-      if (resetting || epoch !== formEpoch) return;
-      const res = await chrome.runtime.sendMessage({ type: 'xai:proxyDiagnose' });
-      if (epoch !== formEpoch) return;
-      if (!res || !res.ok) throw new Error(backendText((res && res.error) || '未知错误'));
-
-      setHtml(box, () => res.data
-        .map((d) => {
-          const cls = d.skipped ? 'is-warn' : d.ok ? (d.ms < 800 ? 'is-ok' : 'is-warn') : 'is-err';
-          const tag = t(d.skipped ? '未执行' : d.ok ? (d.status === 401 ? '可达(key问题)' : '可达') : '不可达');
-          return `<div class="diag__row"><b>${XAI.utils.escapeHtml(backendText(d.label))}</b>
-            <span class="diag__v ${cls}">${d.skipped ? tag : d.ms + 'ms · ' + tag}</span>
-            <span class="diag__s">${XAI.utils.escapeHtml(backendText(d.err || (d.status ? 'HTTP ' + d.status : '')))}</span></div>`;
-        })
-        .join('') + (!res.data.some((d) => d.skipped)
-          ? '<div class="diag__row diag__tip">' + XAI.utils.escapeHtml(t('数值越小越快。需要调整代理时，请先核对固定代理地址及全局影响，再点「应用代理设置」。')) + '</div>'
-          : ''));
-    } catch (e) {
-      if (epoch !== formEpoch) return;
-      setHtml(box, () => '<div class="diag__row is-err">' + XAI.utils.escapeHtml(t('测速失败：{error}', { error: String((e && e.message) || e) })) + '</div>');
-    } finally {
-      btn.disabled = false;
-      setText(btn, '测速对比');
-    }
   }
 
   /* ---------------- 提示词编辑器 ---------------- */
@@ -495,7 +296,7 @@
 
     const cfg = await collectPromptCfg();
     try {
-      const res = await chrome.runtime.sendMessage({
+      const res = await XAI.sendRuntimeMessage({
         type: 'xai:previewPrompt',
         payload: {
           cfg: cfg,
@@ -519,7 +320,7 @@
   async function onCopyPrompt() {
     const cfg = await collectPromptCfg();
     try {
-      const res = await chrome.runtime.sendMessage({
+      const res = await XAI.sendRuntimeMessage({
         type: 'xai:previewPrompt',
         payload: {
           cfg: cfg,
@@ -555,11 +356,6 @@
   function onChange(e) {
     if (resetting) return;
     const k = e.target.id;
-    if (PROXY_FIELDS.includes(k)) {
-      updateProxyUI({ proxyMode: $('proxyMode').value });
-      flash($('proxyState'), '代理更改尚未保存；请点「应用代理设置」');
-      return;
-    }
     if (k === 'enabled') updateEnabledLabel(e.target.checked);
     if (k === 'uiLang') {
       languageRevision++;
@@ -644,23 +440,20 @@
     clearTimeout(saveTimer);
     setText($('saveState'), '保存中…');
     saveTimer = setTimeout(() => doSave().then(() => {
-      if (!resetting) flash($('saveState'), proxyDraftChanged() ? '普通设置已保存；代理更改尚未应用' : '已自动保存');
+      if (!resetting) flash($('saveState'), '已自动保存');
     }).catch((e) => flash($('saveState'), '保存失败：{error}', 'is-err', { error: String((e && e.message) || e) })), 600);
   }
 
-  function doSave(options) {
+  function doSave() {
     if (resetting) return pendingSave;
     clearTimeout(saveTimer);
     saveTimer = null;
     const values = {};
     for (const k of FIELDS) {
-      // 代理表单是草稿，自动保存、保存、测试及诊断都不能使草稿生效。
-      if (PROXY_FIELDS.includes(k)) continue;
       const el = $(k);
       if (!el) continue;
       values[k] = fieldValue(k);
     }
-    const proxyPatch = options && options.proxyPatch;
     const revision = languageRevision;
     // baseUrl 去掉尾斜杠，避免拼出 //chat/completions
     $('baseUrl').value = fieldValue('baseUrl');
@@ -671,7 +464,6 @@
         if (k === 'uiLang' && revision !== languageRevision) continue;
         if (values[k] !== savedFields[k]) patch[k] = values[k];
       }
-      if (proxyPatch) Object.assign(patch, proxyPatch);
       if (patch.uiLang) languageWrites.add(patch.uiLang);
       let cfg;
       try {
@@ -680,7 +472,7 @@
         if (patch.uiLang) languageWrites.delete(patch.uiLang);
       }
       for (const k of Object.keys(patch)) {
-        if (!PROXY_FIELDS.includes(k)) savedFields[k] = patch[k];
+        savedFields[k] = patch[k];
       }
       return cfg;
     });
@@ -701,9 +493,7 @@
     setText(el, msg, params);
     el.className = 'test-out ' + (cls || 'is-ok');
     setTimeout(() => {
-      if (el.id === 'saveState') setText(el, proxyDraftChanged()
-        ? '代理更改尚未应用；普通设置自动保存'
-        : '普通设置自动保存；代理设置需单独应用');
+      if (el.id === 'saveState') setText(el, '设置修改后自动保存');
     }, 2200);
   }
 
@@ -755,7 +545,7 @@
       tick = setInterval(() => {
         setText(out, '连接中… {seconds}s', { seconds: ((Date.now() - t0) / 1000).toFixed(1) });
       }, 200);
-      const res = await chrome.runtime.sendMessage({ type: 'xai:test' });
+      const res = await XAI.sendRuntimeMessage({ type: 'xai:test' });
       if (epoch !== formEpoch) return;
       if (!res || !res.ok) throw new Error((res && res.error) || t('未知错误'));
       out.className = 'test-out is-ok';

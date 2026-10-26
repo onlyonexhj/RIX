@@ -80,7 +80,7 @@ async def main():
                     enabled:true, provider:'openai',
                     baseUrl:'https://xai-mock.local/v1',
                     apiKey:'sk-dummy-test', model:'glm-4.6',
-                    stream:true, proxyMode:'auto', count:3,
+                    stream:true, count:3,
                     style:'humor', length:'medium', lang:'zh',
                     maxTokens:4000, disableThinking:true, temperature:1
                 }}, res);

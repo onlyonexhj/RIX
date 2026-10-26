@@ -56,48 +56,17 @@ Bạn có thể chọn «Ngôn ngữ giao diện» trong bảng trả lời, c�
 
 ---
 
-## Mạng chậm hoặc chậm khi dùng VPN
+## Cài đặt mạng
 
-Các bước dưới đây được sắp theo mức hiệu quả so với công sức. **Hãy thử bước 1 trước**; trong nhiều trường hợp, như vậy là đủ.
+RIX không có phần cấu hình máy chủ proxy. Yêu cầu AI dùng proxy và đường mạng hiện tại của trình duyệt; tiện ích không thay thế, tắt hoặc sửa quy tắc proxy của trình duyệt. Nếu cần đổi proxy, hãy cấu hình trong trình duyệt hoặc hệ điều hành.
 
-### 1. Giữ «Truyền trực tuyến» ở trạng thái bật (mặc định đã bật)
+Sau khi cập nhật, RIX gỡ cấu hình proxy ghi đè do phiên bản cũ để lại và trả quyền điều khiển cho trình duyệt. Từ đó, RIX không thay đổi quy tắc proxy.
 
-Khi không dùng truyền trực tuyến, bạn phải chờ mô hình **tạo xong toàn bộ N câu trả lời** mới thấy kết quả. Khi bật, các gợi ý đã nhận đầy đủ có thể hiện ra và được sử dụng trước; những gợi ý còn lại sẽ xuất hiện sau.
-Thời gian chờ thực tế phụ thuộc mô hình và mạng. Thanh trạng thái hiển thị thời gian đến nội dung đầu tiên, «x.x s», để bạn theo dõi độ trễ phản hồi.
-
-### 2. So sánh tốc độ trước khi quyết định đổi proxy
-
-Trong trang cài đặt, mở **2 · Mạng và proxy** → nhấp **«So sánh tốc độ kết nối»**. Tiện ích sẽ đo riêng:
-
-| Phép đo | Ý nghĩa |
-|---|---|
-| Cài đặt mạng hiện tại | Dùng cấu hình mặc định của trình duyệt/hệ thống, bao gồm VPN nếu VPN đang có hiệu lực |
-| Kết nối trực tiếp API AI | Bỏ qua proxy và kết nối trực tiếp đến API AI |
-
-Số nhỏ hơn nghĩa là nhanh hơn. Phép đo giữ nguyên máy chủ proxy và định tuyến của các trang khác, chỉ tạm thêm quy tắc bỏ qua proxy cho API AI rồi khôi phục sau khi đo xong.
-
-Chỉ có thể so sánh kết nối trực tiếp một cách an toàn khi trình duyệt đang dùng quy tắc proxy cố định mà tiện ích có thể giữ nguyên. Với proxy hệ thống, PAC hoặc proxy do tiện ích khác điều khiển, chỉ mạng hiện tại được đo; lý do bỏ qua phép so sánh trực tiếp sẽ được hiển thị rõ.
+Thẻ Mạng chỉ còn tùy chọn «Truyền trực tuyến». Khi bật, các câu trả lời đã hoàn tất sẽ hiện dần trong lúc AI tạo nội dung, giúp bạn xem kết quả sớm hơn khi mạng chậm.
 
 ![Thẻ cài đặt mạng](dev/screenshots/vi/network.png)
 
-### 3. Chọn chế độ proxy
-
-| Chế độ | Phạm vi ảnh hưởng | Mô tả |
-|---|---|---|
-| **Theo cài đặt mặc định của hệ thống** | Không thay đổi cài đặt sẵn có | Mặc định. Nếu VPN hoạt động ở cấp hệ thống thì lưu lượng vốn đã đi qua VPN; **đa số người dùng không cần thay đổi** |
-| **AI kết nối trực tiếp, các trang khác vẫn qua proxy** | Toàn bộ trình duyệt | Nhập proxy cố định; miền AI bỏ qua proxy, các trang khác dùng proxy này. Có bước xác nhận thay thế quy tắc định tuyến hiện có trước khi áp dụng |
-| **Kết nối trực tiếp toàn bộ** | ⚠️ Toàn bộ trình duyệt | Tắt proxy cho **mọi tab**; một số trang khác có thể không truy cập được. Cần xác nhận thêm |
-
-> ⚠️ **Vì sao phải thiết kế như vậy:** `fetch()` của trình duyệt **không thể chỉ định proxy cho từng yêu cầu**; API này không có tùy chọn proxy.
-> Muốn chọn proxy, tiện ích phải thay đổi quy tắc **toàn trình duyệt** bằng `chrome.proxy`. Vì vậy, «Kết nối trực tiếp toàn bộ» thực sự ảnh hưởng đến cả trình duyệt.
-> Đó là lý do có chế độ «AI kết nối trực tiếp, các trang khác vẫn qua proxy»: chế độ này dùng `bypassList` để chỉ bỏ qua proxy cho các miền AI.
->
-> Chế độ `auto` mặc định không tiếp quản proxy trình duyệt và sẽ gỡ cấu hình ghi đè do chính tiện ích đã đặt trước đó. Cả `direct` và `custom` đều yêu cầu xác nhận và nêu rõ phạm vi ảnh hưởng.
-> Thay đổi trong biểu mẫu proxy chỉ được lưu sau khi nhấp «Áp dụng cài đặt proxy»; tính năng tự lưu thông thường không kích hoạt bản nháp proxy.
-> Nhấp «Khôi phục mặc định», khôi phục toàn bộ cài đặt mặc định hoặc tắt tiện ích trong trang cài đặt sẽ gỡ cấu hình proxy ghi đè của tiện ích và trả lại quyền điều khiển.
-
 ---
-
 ## Thao tác với bảng gợi ý
 
 - **Kéo:** Giữ thanh tiêu đề có biểu tượng `⠿` để kéo. Sau khi kéo, bảng sẽ **cố định tại vị trí bạn đặt**, không còn tự di chuyển theo hộp thoại.
@@ -120,7 +89,7 @@ Chrome trên máy tính cần phiên bản 121 trở lên.
 
 ### Orion trên iPhone và iPad
 
-Dùng cùng bộ cài RIX, không cần bản riêng. Trong cài đặt Orion, bật tiện ích Chrome rồi thêm RIX từ trang Extensions của Orion (qua Chrome Web Store hoặc tệp ZIP của dự án). Mở X và nhấn Trả lời để hiện bảng ở cạnh dưới màn hình. Orion trên iOS không cung cấp API proxy cho tiện ích, vì vậy các tùy chọn proxy sẽ được ẩn và yêu cầu AI dùng kết nối mạng hiện tại của Orion. Hỗ trợ tiện ích trên Orion iOS vẫn đang thử nghiệm; hãy dùng phiên bản Orion mới nhất.
+Dùng cùng bộ cài RIX, không cần bản riêng. Trong cài đặt Orion, bật tiện ích Chrome rồi thêm RIX từ trang Extensions của Orion (qua Chrome Web Store hoặc tệp ZIP của dự án). Mở X và nhấn Trả lời để hiện bảng ở cạnh dưới màn hình. Orion trên iOS không cung cấp API cài đặt proxy cho tiện ích. RIX không cấu hình proxy; yêu cầu AI dùng cài đặt mạng hiện tại của Orion. Hỗ trợ tiện ích trên Orion iOS vẫn đang thử nghiệm; hãy dùng phiên bản Orion mới nhất.
 
 ### Cấu hình
 
@@ -210,7 +179,7 @@ src/
     i18n.js                   Từ điển giao diện 5 ngôn ngữ, nhận diện ngôn ngữ trình duyệt, chuyển ngôn ngữ tức thời
     utils.js                  Phân tích đầu ra mô hình, nhận diện ngôn ngữ, đếm ký tự, thông báo toast
     prompt.js                 ★ Tạo mẫu prompt + nội suy biến (dùng chung cho xem trước và gửi)
-    proxy.js                  ★ Tạo và áp dụng chế độ proxy (chỉ dùng trong service worker)
+    proxy.js                  ★ Gỡ cấu hình proxy cũ còn sót khi cập nhật (chỉ dùng trong service worker)
   content/
     detector.js               ★ Nhận diện hộp thoại + trích xuất nội dung bài đăng
     editor.js                 ★ Đọc/ghi trình soạn thảo Draft.js (phần cốt lõi của điền nội dung)
@@ -277,7 +246,7 @@ Content script và service worker dùng **kết nối Port duy trì lâu dài** 
 ## Phát triển và kiểm thử
 
 ```bash
-# Kiểm thử đơn vị logic cốt lõi (phân tích/ngôn ngữ/đếm ký tự/XSS/prompt/proxy/hợp đồng mô-đun)
+# Kiểm thử đơn vị logic cốt lõi (phân tích/ngôn ngữ/đếm ký tự/XSS/prompt/hợp đồng mô-đun)
 node tools/test-core.js
 
 # Kiểm thử hồi quy logic thực của background, trang cài đặt và bảng gợi ý (mô phỏng mạng và Chrome API)
@@ -321,7 +290,7 @@ python tools/make_icons.py
 
 **Phạm vi kiểm thử:**
 
-- **Kiểm thử đơn vị:** Bốn lớp dự phòng của `parseReplyList`, nhận diện ngôn ngữ, đếm ký tự, nội suy biến mẫu (gồm tên biến tiếng Trung), kiểm tra tên biến, mọi trường hợp `buildPrompt` (mặc định/tùy chỉnh/vai trò/plain/biên), phân tích SSE (gói chưa đủ/dòng lỗi/`[DONE]`/keepalive/tách reasoning), cấu hình proxy, trường hợp biên của `extractHost`, cùng **hợp đồng tính đầy đủ của mô-đun**, khẳng định rõ mọi hàm công khai của từng mô-đun đều tồn tại
+- **Kiểm thử đơn vị:** Bốn lớp dự phòng của `parseReplyList`, nhận diện ngôn ngữ, đếm ký tự, nội suy biến mẫu (gồm tên biến tiếng Trung), kiểm tra tên biến, mọi trường hợp `buildPrompt` (mặc định/tùy chỉnh/vai trò/plain/biên), phân tích SSE (gói chưa đủ/dòng lỗi/`[DONE]`/keepalive/tách reasoning), trường hợp biên của `extractHost`, cùng **hợp đồng tính đầy đủ của mô-đun**, khẳng định rõ mọi hàm công khai của từng mô-đun đều tồn tại
 - **E2E:** Nhận diện hộp thoại, xác định trạng thái trả lời, trích xuất nội dung/tác giả/thời gian bài đăng, điền trình soạn thảo (tiếng Trung + emoji + nội dung rất dài + ghi đè), xóa nội dung, phân tích nhiều gợi ý, escape XSS, bài chỉ có nội dung đa phương tiện, kéo thả bảng gợi ý bằng sự kiện chuột thực (di chuyển/giữ trong khung nhìn/khóa vị trí/nhấp đúp đặt lại), tải trang popup và options không có lỗi
 
 > **Vì sao cần kiểm tra tĩnh:** Có hai loại lỗi cú pháp hoàn toàn hợp lệ, `node --check` vẫn báo thành công nhưng chức năng không hoạt động khi chạy:
@@ -346,14 +315,10 @@ python tools/make_icons.py
 Đáp: Bộ chọn có thể không còn phù hợp sau khi X đổi giao diện. Mở Cài đặt → «Bật nhật ký gỡ lỗi» để xem kết quả dò tìm trong Console; có thể bổ sung `data-testid` mới vào `D.SEL` trong `src/content/detector.js`. Các bộ chọn có nhiều phương án dự phòng và khả năng chịu lỗi, nên thông thường không cần sửa.
 
 **Hỏi: Tạo câu trả lời quá chậm?**
-Đáp: Trước hết hãy kiểm tra «Truyền trực tuyến» đã bật chưa (mặc định bật). Các gợi ý đã nhận đầy đủ có thể hiện trước; thanh trạng thái cho biết thời gian đến nội dung đầu tiên, «x.x s». Nếu vẫn chậm, dùng **«So sánh tốc độ kết nối»** trong cài đặt để kiểm tra đường mạng. Mô hình suy luận cũng có thể dành thời gian suy nghĩ trước khi xuất nội dung; bạn có thể dùng «Tắt suy nghĩ sâu» nếu nhà cung cấp hỗ trợ, hoặc đổi mô hình theo nhu cầu.
+Đáp: Trước hết hãy kiểm tra «Truyền trực tuyến» đã bật chưa (mặc định bật). Các gợi ý đã nhận đầy đủ có thể hiện trước; thanh trạng thái cho biết thời gian đến nội dung đầu tiên, «x.x s». Nếu vẫn chậm, hãy kiểm tra cài đặt mạng hoặc proxy hiện tại của trình duyệt. Mô hình suy luận cũng có thể dành thời gian suy nghĩ trước khi xuất nội dung; bạn có thể dùng «Tắt suy nghĩ sâu» nếu nhà cung cấp hỗ trợ, hoặc đổi mô hình theo nhu cầu.
 
-**Hỏi: Có bắt buộc cấu hình proxy trong cài đặt không?**
-Đáp: Thường không cần, vì tiện ích mặc định dùng cấu hình mạng sẵn có của trình duyệt. Khi cần điều chỉnh, bạn có thể nhập proxy cố định và chọn **«AI kết nối trực tiếp, các trang khác vẫn qua proxy»**. Chế độ này cho miền AI bỏ qua proxy, còn các trang khác dùng proxy cố định bạn nhập; nó thay thế PAC và quy tắc định tuyến hiện có nên sẽ yêu cầu xác nhận trước khi áp dụng.
-
-**Hỏi: Tiện ích có tự tắt proxy của tôi không?**
-Đáp: **Không tự ý tắt.** Trong chế độ mặc định «Theo cài đặt mặc định của hệ thống», tiện ích không tiếp quản cài đặt proxy. Chỉ khi bạn tự chọn «Kết nối trực tiếp toàn bộ» và xác nhận, proxy của cả trình duyệt mới bị tắt; đó là lý do không khuyến nghị chế độ này. Nếu muốn kiểm soát chính xác, hãy dùng «AI kết nối trực tiếp, các trang khác vẫn qua proxy».
-Ngoài ra, tắt tiện ích trong cài đặt, chuyển về chế độ mặc định hoặc khôi phục toàn bộ cài đặt mặc định sẽ gỡ cấu hình proxy ghi đè của tiện ích và khôi phục cấu hình sẵn có của trình duyệt.
+**Hỏi: RIX có cấu hình hoặc tắt proxy của trình duyệt không?**
+Đáp: Không. Yêu cầu AI dùng proxy và cài đặt mạng hiện tại của trình duyệt. RIX không có ô nhập máy chủ proxy và không sửa quy tắc proxy của trình duyệt. Khi cập nhật, RIX gỡ cấu hình ghi đè còn sót từ phiên bản cũ.
 
 **Hỏi: Bảng gợi ý che hộp thoại hoặc tôi muốn đặt ở chỗ khác?**
 Đáp: Giữ thanh tiêu đề có biểu tượng `⠿` và kéo đến vị trí mong muốn. Sau khi kéo, bảng cố định tại đó và không tự di chuyển theo hộp thoại. Nhấp đúp thanh tiêu đề hoặc nhấp «Đặt lại vị trí» để khôi phục định vị tự động.

@@ -82,10 +82,6 @@
     $('enabled').addEventListener('change', async (e) => {
       const on = e.target.checked;
       try { await save({ enabled: on }); } catch (error) { return; }
-      // 停用时释放对浏览器代理的占用（chrome.proxy 是全局的，不能一直霸占）
-      if (!on) {
-        chrome.runtime.sendMessage({ type: 'xai:proxyClear' }).catch(() => {});
-      }
     });
     $('style').addEventListener('change', (e) => save({ style: e.target.value }).catch(() => {}));
     $('count').addEventListener('change', (e) => save({ count: Number(e.target.value) }).catch(() => {}));

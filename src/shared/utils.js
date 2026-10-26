@@ -231,6 +231,15 @@
       .trim();
   };
 
+  /** API credentials are sent as HTTP header values, so reject whitespace and non-ASCII before fetch. */
+  U.apiKeyForHeader = function apiKeyForHeader(value) {
+    const key = String(value == null ? '' : value).trim();
+    if (!/^[\x21-\x7E]*$/.test(key)) {
+      throw new Error('API Key 含有空格或非 ASCII 字符，请重新复制服务商提供的密钥。');
+    }
+    return key;
+  };
+
   U.escapeHtml = function escapeHtml(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;')

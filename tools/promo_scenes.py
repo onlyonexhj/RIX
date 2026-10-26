@@ -44,7 +44,6 @@ SEED_CONFIG = {
     "model": "演示模型",
     "apiKey": "FAKE_DEMO_KEY_NOT_REAL",
     "maxTokens": 4000,
-    "proxyMode": "auto",
     "debug": False,
 }
 CONTENT_SCRIPTS = [
