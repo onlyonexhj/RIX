@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RIX",
   "short_name": "RIX",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "description": "在 X 推文时间线点击回复气泡后，用 AI 生成多条回复候选，一键回填到发帖输入框。",
   "minimum_chrome_version": "121",
   "permissions": [

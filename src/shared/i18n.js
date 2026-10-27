@@ -104,6 +104,7 @@
     ['点「全部设置」填一个。', 'Open All settings to add one.', '「すべての設定」で入力してください。', 'Mở Tất cả cài đặt để thêm khóa.', '전체 설정에서 추가하세요.'],
     ['快捷键：', 'Shortcuts: ', 'ショートカット：', 'Phím tắt: ', '단축키: '],
     ['保存失败，请重试。', 'Could not save. Please try again.', '保存できませんでした。もう一度お試しください。', 'Không thể lưu. Vui lòng thử lại.', '저장하지 못했습니다. 다시 시도하세요.'],
+    ['打开设置页失败，请重试。', 'Could not open settings. Please try again.', '設定を開けませんでした。もう一度お試しください。', 'Không thể mở cài đặt. Vui lòng thử lại.', '설정을 열지 못했습니다. 다시 시도하세요.'],
     ['在推文时间线点回复气泡，用 AI 生成多条回复候选并一键回填', 'Select Reply on your timeline to generate AI reply suggestions and insert one with a click.', 'タイムラインの返信ボタンから AI の返信候補を生成し、ワンクリックで入力できます。', 'Nhấn Trả lời trên dòng thời gian để tạo nhiều gợi ý bằng AI và chèn chỉ với một lần nhấp.', '타임라인의 답글 버튼을 눌러 AI 답글 후보를 만들고 한 번에 입력하세요.'],
     ['已启用', 'Enabled', '有効', 'Đã bật', '사용 중'],
     ['已停用', 'Disabled', '無効', 'Đã tắt', '사용 안 함'],

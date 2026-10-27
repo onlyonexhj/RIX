@@ -91,8 +91,21 @@
       chrome.tabs.create({ url: 'https://x.com/home' });
       window.close();
     });
-    $('openOpt').addEventListener('click', () => {
-      chrome.runtime.openOptionsPage();
+    $('openOpt').addEventListener('click', async () => {
+      const button = $('openOpt');
+      button.disabled = true;
+      try {
+        await chrome.runtime.openOptionsPage();
+      } catch (openError) {
+        try {
+          await chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html') });
+        } catch (fallbackError) {
+          button.disabled = false;
+          $('st').className = 'st is-err';
+          $('st').textContent = t('打开设置页失败，请重试。');
+          return;
+        }
+      }
       window.close();
     });
   }
