@@ -43,6 +43,7 @@
     // 流式
     port: null,
     streamText: '',
+    streamPreview: '',
     streamFirstAt: 0,
     startedAt: 0,
   };
@@ -604,6 +605,7 @@
       state.contextVersion++;
       state.results = [];
       state.resultsTweet = null;
+      state.streamPreview = '';
       state.lastGenKey = null;
       state.lastGenTweet = null;
       state.failed = false;
@@ -643,6 +645,7 @@
     state.contextVersion++;
     state.results = [];
     state.resultsTweet = null;
+    state.streamPreview = '';
     state.tweet = null;
     state.composer = null;
     state.targetSnapshot = null;
@@ -928,6 +931,7 @@
     setLoading(true);
     startTimer();
     state.streamText = '';
+    state.streamPreview = '';
     state.port = null;
     try {
       // 用户刚修改的选项必须先保存，后台才能读到同一份配置。
@@ -981,6 +985,7 @@
 
   function cancelRequest() {
     const request = state.request;
+    state.streamPreview = '';
     state.request = null;
     state.taskId = null;
     if (request) {
@@ -1030,10 +1035,13 @@
           state.streamText = msg.text;
           if (!state.streamFirstAt) state.streamFirstAt = Date.now();
 
-          // 边流边解析：模型逐条吐完时，能提前显示已完成的几条
-          const partial = U.parseCompleteReplyList(state.streamText).slice(0, cfg.count);
-          if (JSON.stringify(partial) !== JSON.stringify(state.results)) {
+          // 已闭合候选立即可用；当前未闭合的候选以只读预览逐字显示。
+          const parsed = U.parseStreamingReplyList(state.streamText);
+          const partial = parsed.complete.slice(0, cfg.count);
+          const preview = parsed.partial && partial.length < cfg.count ? parsed.partial : '';
+          if (JSON.stringify(partial) !== JSON.stringify(state.results) || preview !== state.streamPreview) {
             state.results = partial;
+            state.streamPreview = preview;
             state.resultsTweet = request.tweet;
             renderList(true);
           }
@@ -1080,6 +1088,7 @@
     state.request = null;
     state.taskId = null;
     state.results = list;
+    state.streamPreview = '';
     state.resultsTweet = request.tweet;
     state.failed = false;
     renderList();
@@ -1100,11 +1109,13 @@
     if (request && !isCurrentRequest(request)) return;
     state.request = null;
     state.taskId = null;
+    state.streamPreview = '';
     state.failed = true;
     setLoading(false);
     stopTimer();
     setStatus(msg, 'err');
-    if (!state.results.length) renderEmpty(msg);
+    if (state.results.length) renderList();
+    else renderEmpty(msg);
     U.toast(XAI.i18n && XAI.i18n.translateError ? XAI.i18n.translateError(msg) : T(msg), 'err', 5000);
     schedulePosition();
   }
@@ -1131,6 +1142,8 @@
   P.cancel = function cancel() {
     if (!state.loading) return;
     cancelRequest();
+    if (state.results.length) renderList();
+    else renderEmpty('已中止');
     state.lastGenKey = null;
     state.lastGenTweet = null;
     setStatus('已中止', 'warn');
@@ -1213,7 +1226,8 @@
    * @param streaming true = 还在流式接收中（保留滚动位置，不打断用户阅读）
    */
   function renderList(streaming) {
-    if (!state.results.length) return renderEmpty();
+    const hasPreview = !!(streaming && state.loading && state.streamPreview);
+    if (!state.results.length && !hasPreview) return renderEmpty();
 
     // 流式中保留滚动位置；非流式（新结果）回到顶部
     const keepScroll = streaming ? els.list.scrollTop : 0;
@@ -1234,7 +1248,14 @@
       })
       .join('');
 
-    if (streaming && state.loading && state.results.length < cfg.count) {
+    if (hasPreview) {
+      els.list.insertAdjacentHTML(
+        'beforeend',
+        `<div class="xai-it xai-it--pending xai-it--stream-preview"><div class="xai-it__x">${U.escapeHtml(state.streamPreview)} <span class="xai-dots"></span></div></div>`
+      );
+    }
+
+    if (streaming && state.loading && state.results.length + (hasPreview ? 1 : 0) < cfg.count) {
       // 还没收完，给个"正在来"的提示
       els.list.insertAdjacentHTML(
         'beforeend',

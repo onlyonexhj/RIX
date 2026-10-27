@@ -140,8 +140,12 @@
 
   U.isSkipReply = (text) => /^\s*skip\s*$/i.test(String(text || ''));
 
-  /** 流式预览只接受已经闭合的 JSON 字符串，不把半包交给普通文本兜底。 */
-  U.parseCompleteReplyList = function parseCompleteReplyList(raw) {
+  /**
+   * 从流式 JSON 数组中提取已完成候选，以及当前正在生成的字符串前缀。
+   * 部分字符串只用于只读预览；遇到不完整的转义序列时，丢弃尾部半个转义，
+   * 避免把 JSON 语法或反斜杠显示给用户。
+   */
+  U.parseStreamingReplyList = function parseStreamingReplyList(raw) {
     const text = String(raw || '');
     for (let start = 0; start < text.length; start++) {
       if (text[start] !== '[') continue;
@@ -150,7 +154,7 @@
       let invalid = false;
       while (i < text.length) {
         while (/\s/.test(text[i] || '') && i < text.length) i++;
-        if (i === text.length || text[i] === ']') break;
+        if (i === text.length || text[i] === ']') return { complete: values, partial: '' };
         if (text[i] !== '"') { invalid = true; break; }
         const begin = i++;
         let escaped = false;
@@ -160,18 +164,37 @@
           else if (text[i] === '\\') escaped = true;
           else if (text[i] === '"') { end = i++; break; }
         }
-        if (end < 0) break;
+        if (end < 0) {
+          const encoded = text.slice(begin + 1);
+          let partial = '';
+          for (let trim = 0; trim <= 6 && trim <= encoded.length; trim++) {
+            try {
+              partial = JSON.parse('"' + encoded.slice(0, encoded.length - trim) + '"');
+              break;
+            } catch (e) { /* 等待剩余转义字符 */ }
+          }
+          if (partial && !U.isSkipReply(partial) && !values.includes(partial)) {
+            return { complete: values, partial };
+          }
+          return { complete: values, partial: '' };
+        }
         let value;
         try { value = JSON.parse(text.slice(begin, end + 1)).trim(); }
         catch (e) { invalid = true; break; }
         if (value && !U.isSkipReply(value) && !values.includes(value)) values.push(value);
         while (/\s/.test(text[i] || '') && i < text.length) i++;
-        if (i === text.length || text[i] === ']') break;
+        if (i === text.length) return { complete: values, partial: '' };
+        if (text[i] === ']') return { complete: values, partial: '' };
         if (text[i++] !== ',') { invalid = true; break; }
       }
-      if (!invalid) return values;
+      if (!invalid) return { complete: values, partial: '' };
     }
-    return [];
+    return { complete: [], partial: '' };
+  };
+
+  /** 兼容只需要已经闭合候选的调用方。 */
+  U.parseCompleteReplyList = function parseCompleteReplyList(raw) {
+    return U.parseStreamingReplyList(raw).complete;
   };
 
   /** URL 可带查询参数或不同域名；无链接时使用完整正文而非截断前缀。 */
