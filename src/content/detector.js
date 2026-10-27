@@ -16,7 +16,7 @@
    * ------------------------------------------------------------------ */
 
   D.SEL = {
-    // 发帖/回复弹层：role=dialog 且内部含 Draft 编辑器
+    // X 发帖/回复输入框：弹层或独立 compose 页均可能使用 textarea。
     dialog: [
       'div[role="dialog"][aria-modal="true"]',
       'div[role="dialog"]',
@@ -113,13 +113,13 @@
 
   /** 找到当前可见的「发帖/回复」弹层节点；不存在返回 null */
   D.findComposer = function findComposer() {
-    // 优先：在 role=dialog 里找编辑器（编辑器比 dialog 更精确）
+    // 优先：在弹层或独立 compose 页面里找编辑器（编辑器比容器更精确）
     const editors = Array.prototype.slice.call(document.querySelectorAll(D.SEL.editor.join(',')));
 
     for (const ed of editors) {
       if (!isVisible(ed)) continue;
       // 编辑器本身必须在弹层内；若不在（时间线内联发帖），跳过
-      const dlg = closestDialog(ed);
+      const dlg = closestComposerRoot(ed);
       if (!dlg) continue;
       if (!isVisible(dlg)) continue;
       return { dialog: dlg, editor: ed, isReply: detectIsReply(dlg, ed) };
@@ -127,16 +127,24 @@
 
     // 退路：先按编辑器找
     for (const ed of editors) {
-      if (isVisible(ed) && !closestDialog(ed)) {
+      if (isVisible(ed) && !closestComposerRoot(ed)) {
         return { dialog: null, editor: ed, isReply: false };
       }
     }
     return null;
   };
 
-  function closestDialog(el) {
+  function closestComposerRoot(el) {
     if (!el) return null;
-    return el.closest('div[role="dialog"]');
+    const dialog = el.closest('[role="dialog"], [data-testid="sheetDialog"]');
+    if (dialog) return dialog;
+
+    // Orion iOS 的 X 回复流程会导航到 /compose/post：它是整页 composer，
+    // 没有 dialog/sheetDialog，但 main 内同时包含原推和 textarea。
+    if (/^\/compose\/post\/?$/.test(location.pathname)) {
+      return el.closest('main[role="main"]');
+    }
+    return null;
   }
 
   /** 判断该弹层是「回复」还是「新发帖」 */

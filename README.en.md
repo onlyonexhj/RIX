@@ -36,12 +36,11 @@ The screenshots below use this README's interface language, with sample data for
 | Multiple suggestions | Generates 1–5 suggestions with different approaches, rather than simple rewrites of one sentence |
 | **Custom prompts** | **Editable system and user templates, 15 `{{variables}}`, and a live preview** |
 | **Streaming** | **Shows each complete suggestion as it arrives; actual speed depends on the model and network** |
-| **Draggable panel** | Drag the title bar to pin the panel; double-click to reset its position |
+| Panel inside the reply dialog | RIX appears below X’s reply editor on both desktop and mobile, with the same layout |
 | Auto + 8 styles | Let the model choose a tone, or select Humor / Professional / Bold / Empathetic / Contrarian / Meme / Translate & polish / Sarcastic |
 | One-click insertion | Inserts a suggestion into the Draft.js editor and dispatches the events needed for character counts and posting controls |
 | Progress feedback | Shows elapsed time and first-response latency; displays a progress indicator after 30 seconds; supports stopping generation |
 | Retry after failure | Restores an actionable Retry button after an error |
-| Placement beside the dialog | Prefers the space to the left so the reply editor and posting controls remain accessible |
 | Model providers | Zhipu GLM / DeepSeek / OpenAI / Claude / Kimi / OpenRouter / custom endpoints, including Ollama and vLLM |
 | Multilingual interface | 中文 / English / 日本語 / Tiếng Việt / 한국어; follow the browser language or select one manually |
 
@@ -63,7 +62,7 @@ Choose **Interface language** in the reply panel, toolbar popup, or All settings
 
 RIX does not configure a proxy server. AI requests use the browser’s current proxy and network route; the extension does not replace, disable, or rewrite browser proxy settings. Change proxy settings in your browser or operating system.
 
-After upgrading, RIX releases proxy overrides left by older versions and returns control to the browser. It does not change proxy rules afterward.
+AI requests use the browser's current network and proxy settings. RIX does not change browser proxy rules.
 
 The Network card only includes the **Streaming** option. When enabled, completed replies appear as the AI generates them, so you can see results sooner on slower connections.
 
@@ -72,9 +71,7 @@ The Network card only includes the **Streaming** option. When enabled, completed
 ---
 ## Panel controls
 
-- **Move:** drag the title bar, the row containing `⠿`. The panel stays where you place it instead of following the dialog automatically.
-- **Reset position:** double-click the title bar or select its Reset position button.
-- Closing the reply dialog and opening a new one restores automatic placement beside the dialog.
+RIX stays below X’s reply editor. Select a suggestion to insert it into the editor above. Closing X’s reply dialog also closes the RIX panel.
 
 ---
 
@@ -90,7 +87,7 @@ Chrome desktop requires version 121 or later.
 
 ### Orion on iPhone and iPad
 
-Use the same RIX installer; no separate build is needed. In Orion settings, enable Chrome extensions, then add RIX from Orion’s Extensions page (from the Chrome Web Store or the project ZIP). Open X and select Reply to show the panel as a mobile bottom sheet. Orion on iOS does not expose the extension proxy settings API. RIX does not configure a proxy, and AI requests use Orion’s current network settings. Orion’s iOS extension support is still in beta; use the latest Orion release.
+Use the same RIX installer; no separate build is needed. In Orion settings, enable Chrome extensions, then add RIX from Orion’s Extensions page (from the Chrome Web Store or the project ZIP). Open X and select Reply to show the RIX panel below the reply editor, matching the desktop layout. Orion on iOS does not expose the extension proxy settings API. RIX does not configure a proxy, and AI requests use Orion’s current network settings. Orion’s iOS extension support is still in beta; use the latest Orion release.
 
 ### Configuration
 
@@ -180,7 +177,6 @@ src/
     i18n.js                   Five-language UI catalogs and runtime language switching
     utils.js                  Response parsing, language detection, character counts, toast
     prompt.js                 Prompt construction and interpolation for preview/generation
-    proxy.js                  One-time cleanup of proxy overrides left by older versions
   content/
     detector.js               Reply-dialog detection and post extraction
     editor.js                 Draft.js editor reading and insertion
@@ -316,11 +312,11 @@ Keep streaming enabled so complete suggestions can appear sooner, and inspect fi
 
 **Does RIX configure or turn off my browser proxy?**
 
-No. AI requests use the browser's current proxy and network settings. RIX has no proxy-server form and does not change browser proxy rules. On upgrade, it releases any override left by older versions.
+No. AI requests use the browser's current proxy and network settings. RIX has no proxy-server form and does not change browser proxy rules.
 
-**The panel overlaps the dialog, or I want it elsewhere.**
+**I don’t see the RIX panel in the reply dialog.**
 
-Drag the title bar containing `⠿` to pin it. Double-click the title bar or select Reset position to restore automatic placement.
+Make sure the extension is enabled and open the reply dialog using a post’s Reply button on X. If you just installed or updated the extension, reload the extension and then refresh X.
 
 **My custom prompt does not produce separate replies.**
 

@@ -2,7 +2,7 @@
  * AI 回复候选面板。
  *
  * 交互：
- *  - 悬浮在发帖弹层下方的独立面板（不侵入 X 的 DOM 树结构，避免被 React 卸载）
+ *  - 嵌入 X 回复弹层或独立 compose 页、位于回复输入区下方
  *  - 生成中：spinner + 实时计时 + 「中止」按钮（>30s 显示进度条）
  *  - 结果：多条候选，点击任一条即回填到输入框
  *  - 失败：按钮变「重试」且可再次点击，绝不变成死按钮
@@ -18,7 +18,9 @@
   const T = (source, values) => XAI.i18n ? XAI.i18n.t(source, values) :
     source.replace(/\{(\w+)\}/g, (match, key) => values && values[key] !== undefined ? values[key] : match);
 
-  let host = null; // 面板根节点（挂在 body 下）
+  let host = null; // 面板创建时暂挂在 body，打开后嵌入回复弹层
+  let embeddedDialog = null;
+  let embeddedObserver = null;
   let state = {
     open: false,
     loading: false,
@@ -107,6 +109,11 @@
   display:none;flex-direction:column;overflow:hidden;animation:xaiIn .16s ease-out}
 .xai-panel.is-open{display:flex}
 .xai-panel.is-mobile{max-width:none;border-radius:16px;box-shadow:0 12px 42px rgba(0,0,0,.5);padding-bottom:env(safe-area-inset-bottom,0px)}
+.xai-panel.is-embedded{position:relative;inset:auto;width:auto;max-width:none;max-height:min(54vh,480px);padding-bottom:0;
+  margin:10px 12px 14px;border-radius:14px;box-shadow:0 6px 22px rgba(0,0,0,.28);flex:0 0 auto}
+.xai-panel.is-embedded .xai-hd{cursor:default}
+.xai-panel.is-embedded .xai-hd__reset,.xai-panel.is-embedded .xai-hd__grab{display:none}
+.xai-panel.is-embedded .xai-src{display:none!important}
 @keyframes xaiIn{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
 .xai-panel *{box-sizing:border-box}
 
@@ -235,12 +242,12 @@
     host = document.createElement('div');
     host.className = 'xai-panel';
     host.innerHTML = `
-      <div class="xai-hd" data-i18n-title="按住拖动可移动面板，双击此处复位" title="按住拖动可移动面板，双击此处复位">
+      <div class="xai-hd">
         <div class="xai-hd__ico">✦</div>
         <div class="xai-hd__t" data-i18n="RIX">RIX</div>
-        <button class="xai-hd__reset" data-i18n="复位" data-i18n-title="复位到默认位置" title="复位到默认位置">复位</button>
+        <button type="button" class="xai-hd__reset" data-i18n="复位" data-i18n-title="复位到默认位置" title="复位到默认位置">复位</button>
         <div class="xai-hd__grab">⠿</div>
-        <button class="xai-hd__x" data-i18n-title="关闭" title="关闭">✕</button>
+        <button type="button" class="xai-hd__x" data-i18n-title="关闭" title="关闭">✕</button>
       </div>
 
       <div class="xai-src" style="display:none">
@@ -267,8 +274,8 @@
         <label class="xai-auto" data-i18n-title="勾选：打开面板即自动生成回复；不勾选：手动点「生成回复」" title="勾选：打开面板即自动生成回复；不勾选：手动点「生成回复」">
           <input type="checkbox" class="xai-auto__cb" /><span data-i18n="自动生成">自动生成</span>
         </label>
-        <button class="xai-btn xai-btn--go">✦ 生成回复</button>
-        <button class="xai-btn xai-btn--stop" data-i18n="中止" style="display:none">中止</button>
+        <button type="button" class="xai-btn xai-btn--go">✦ 生成回复</button>
+        <button type="button" class="xai-btn xai-btn--stop" data-i18n="中止" style="display:none">中止</button>
       </div>
 
       <div class="xai-bar" style="display:none"><div class="xai-bar__i"></div></div>
@@ -300,7 +307,7 @@
     renderLocale();
     // 条数按钮
     els.countWrap.innerHTML = [1, 2, 3, 4, 5]
-      .map((n) => `<button class="xai-grp__b" data-v="${n}">${n}</button>`)
+      .map((n) => `<button type="button" class="xai-grp__b" data-v="${n}">${n}</button>`)
       .join('');
 
     bind();
@@ -313,7 +320,7 @@
       XAI.i18n.apply(host);
     }
     els.styleWrap.innerHTML = XAI.styles
-      .map((s) => `<button class="xai-grp__b" data-v="${s.id}" title="${U.escapeHtml(T(s.desc))}">${U.escapeHtml(T(s.label))}</button>`)
+      .map((s) => `<button type="button" class="xai-grp__b" data-v="${s.id}" title="${U.escapeHtml(T(s.desc))}">${U.escapeHtml(T(s.label))}</button>`)
       .join('');
     markOn(els.styleWrap, els.styleWrap.querySelector(`[data-v="${cfg.style}"]`));
     els.lang.innerHTML = XAI.langs.map((item) =>
@@ -450,6 +457,7 @@
     let moved = false;
 
     const onDown = (e) => {
+      if (host.classList.contains('is-embedded')) return;
       const viewportWidth = window.visualViewport ? window.visualViewport.width : window.innerWidth;
       if (viewportWidth <= 820) return;
       // 点在按钮上就不拖
@@ -513,6 +521,7 @@
 
     // 双击标题栏复位
     hd.addEventListener('dblclick', (e) => {
+      if (host.classList.contains('is-embedded')) return;
       if (e.target.closest('button')) return;
       P.resetPosition();
     });
@@ -549,11 +558,10 @@
     let current = null;
     if (composer) {
       const fresh = D.findComposer();
-      if (!fresh || !fresh.dialog || !fresh.isReply || fresh.dialog !== composer.dialog) return false;
-      current = fresh;
+      if (!fresh || !fresh.dialog || fresh.dialog !== composer.dialog || (!fresh.isReply && !composer.isReply)) return false;
+      current = fresh.isReply ? fresh : Object.assign({}, fresh, { isReply: true });
     }
     const tweet = (current && D.extractTargetTweet(current)) || tweetHint || null;
-    if (!tweet) return false;
     setTarget(tweet, current);
 
     markOn(els.styleWrap, els.styleWrap.querySelector(`[data-v="${cfg.style}"]`));
@@ -568,13 +576,29 @@
     schedulePosition();
 
     if (!state.results.length) renderEmpty();
-    if (state.pending) setStatus('点这条推文的回复气泡，打开弹层后即可回填', 'warn');
+    if (!tweet) setStatus('已在回复弹层中打开 RIX；正在读取推文…', 'busy');
+    else if (state.pending) setStatus('点这条推文的回复气泡，打开弹层后即可回填', 'warn');
+    return true;
+  };
+
+  P.refreshTarget = function refreshTarget(composer, tweetHint) {
+    if (!state.open || state.tweet || !composer || !composer.dialog || !composer.isReply) return false;
+    const detected = D.findComposer();
+    if (!detected || detected.dialog !== composer.dialog) return false;
+    const fresh = detected.isReply ? detected : Object.assign({}, detected, { isReply: true });
+    const tweet = D.extractTargetTweet(fresh) || tweetHint || null;
+    if (!tweet) return false;
+    setTarget(tweet, fresh);
+    refreshSrc();
+    if (cfg.autoGenerate !== false) P.autoGenerate();
+    else setStatus('已识别回复对象', 'ok');
+    schedulePosition();
     return true;
   };
 
   function setTarget(tweet, composer) {
     const same = U.sameTweet(state.tweet, tweet);
-    const continuous = !same && composer && matchesComposer(composer, state.tweet);
+    const continuous = !!state.tweet && !same && composer && matchesComposer(composer, state.tweet);
     if (!same && !continuous) {
       cancelRequest();
       state.contextVersion++;
@@ -592,7 +616,7 @@
       state.targetSnapshot = composer && D.captureTargetSnapshot ? D.captureTargetSnapshot(composer) : null;
       state.composerHintOnly = !!(composer && !D.extractTargetTweet(composer));
     }
-    state.pending = !composer;
+    state.pending = !composer || !tweet;
   }
 
   /** 渲染「回复对象」信息条 */
@@ -624,7 +648,14 @@
     state.targetSnapshot = null;
     state.composerHintOnly = false;
     state.pending = false;
-    if (host) host.classList.remove('is-open');
+    if (host) {
+      host.classList.remove('is-open', 'is-embedded', 'is-mobile');
+      host.style.cssText = '';
+      if (embeddedObserver) embeddedObserver.disconnect();
+      embeddedObserver = null;
+      embeddedDialog = null;
+      if (document.body && host.parentElement !== document.body) document.body.appendChild(host);
+    }
     if (host) stopTimer();
   };
 
@@ -647,13 +678,131 @@
     });
   }
 
-  /**
-   * 面板定位：优先贴在弹层**左侧**空白处，绝不遮挡弹层本身
-   * （用户需要随时看到自己填入的内容和发帖按钮）。
-   * 左侧放不下时，退到弹层右侧；再不行才退到页面右侧。
-   */
+  /** 面板统一插入回复输入区后方，让桌面和手机使用相同的弹层布局。 */
   let ro = null; // 监听弹层尺寸变化
   let roTarget = null;
+
+  function isMobileDevice(viewportWidth) {
+    const ua = navigator.userAgent || '';
+    const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    let touchTablet = false;
+    try {
+      touchTablet = navigator.maxTouchPoints > 1 && window.matchMedia('(pointer: coarse)').matches;
+    } catch (e) { /* noop */ }
+    return viewportWidth <= 820 || mobileUA || touchTablet;
+  }
+
+  function directChildUnder(parent, node) {
+    let current = node;
+    while (current && current.parentElement && current.parentElement !== parent) current = current.parentElement;
+    return current && current.parentElement === parent ? current : null;
+  }
+
+  function panelInsertionPoint(dialog, editor) {
+    // Orion iOS 的 /compose/post 是整页布局而非弹层。把面板放在
+    // tweetTextarea_0_label 编辑区之后，避免插到整页底部或顶部工具栏旁。
+    if (dialog.matches && dialog.matches('main[role="main"]') && editor) {
+      const field = editor.closest('[data-testid="tweetTextarea_0_label"]');
+      if (field && dialog.contains(field) && field.parentElement && field.parentElement.parentElement) {
+        const fieldBlock = field.parentElement;
+        const insertionParent = fieldBlock.parentElement;
+        return { parent: insertionParent, before: fieldBlock.nextElementSibling };
+      }
+    }
+
+    let postButton = dialog.querySelector('[data-testid="tweetButton"], [data-testid="tweetButtonInline"]');
+    if (!postButton) {
+      const candidates = Array.from(dialog.querySelectorAll(D.SEL.postBtn.join(',')));
+      postButton = candidates.find((button) => editor &&
+        (editor.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING));
+    }
+    if (editor && postButton) {
+      const editorAncestors = new Set();
+      for (let node = editor; node; node = node.parentElement) {
+        editorAncestors.add(node);
+        if (node === dialog) break;
+      }
+      let common = postButton;
+      while (common && !editorAncestors.has(common)) common = common.parentElement;
+      if (common && common !== editor && common !== postButton) {
+        const editorBranch = directChildUnder(common, editor);
+        const postBranch = directChildUnder(common, postButton);
+        if (editorBranch && postBranch && editorBranch !== postBranch &&
+            (editorBranch.compareDocumentPosition(postBranch) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+          return { parent: common, before: postBranch };
+        }
+      }
+    }
+
+    const editorGroup = editor && directChildUnder(dialog, editor);
+    const postGroup = postButton && directChildUnder(dialog, postButton);
+    // 找不到更近的公共容器时，放到编辑器所在区块之后。
+    if (editorGroup) return { parent: dialog, before: editorGroup.nextElementSibling };
+    if (postGroup) return { parent: dialog, before: postGroup };
+    return { parent: dialog, before: null };
+  }
+
+  function embedInDialog(dialog, editor, mobile) {
+    if (!dialog || !dialog.isConnected || !host) {
+      if (XAI.debugLog) XAI.debugLog('panel-embed-skipped', {
+        hasDialog: !!dialog,
+        dialogConnected: !!(dialog && dialog.isConnected),
+        hasPanel: !!host,
+      });
+      return false;
+    }
+    const point = panelInsertionPoint(dialog, editor);
+    const needsMove = host.parentElement !== point.parent || (point.before && host.nextElementSibling !== point.before);
+    const wasEmbedded = host.classList.contains('is-embedded');
+    if (needsMove) {
+      point.parent.insertBefore(host, point.before || null);
+    }
+    host.classList.add('is-embedded');
+    host.classList.toggle('is-mobile', !!mobile);
+    host.style.cssText = '';
+    observeComposer(dialog);
+    if ((needsMove || !wasEmbedded) && XAI.debugLog) {
+      const rect = host.getBoundingClientRect();
+      const style = window.getComputedStyle(host);
+      XAI.debugLog('panel-mounted', {
+        parentTag: point.parent.tagName,
+        parentRole: point.parent.getAttribute('role'),
+        parentTestId: point.parent.getAttribute('data-testid'),
+        mobile,
+        connected: host.isConnected,
+        inDialog: dialog.contains(host),
+        display: style.display,
+        visibility: style.visibility,
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      });
+    }
+
+    if (embeddedDialog !== dialog) {
+      if (embeddedObserver) embeddedObserver.disconnect();
+      embeddedDialog = dialog;
+      if (window.MutationObserver) {
+        embeddedObserver = new MutationObserver(() => {
+          if (!state.open || !host || !state.composer) return;
+          if (!host.isConnected || !state.composer.dialog.contains(host)) {
+            embedInDialog(state.composer.dialog, state.composer.editor, isMobileDevice(window.innerWidth));
+          }
+        });
+        embeddedObserver.observe(dialog, { childList: true, subtree: true });
+      }
+    }
+    return true;
+  }
+
+  function detachFromDialog() {
+    if (embeddedObserver) embeddedObserver.disconnect();
+    embeddedObserver = null;
+    embeddedDialog = null;
+    if (!host) return;
+    host.classList.remove('is-embedded', 'is-mobile');
+    host.style.cssText = '';
+    if (document.body && host.parentElement !== document.body) document.body.appendChild(host);
+  }
 
   function observeComposer(node) {
     if (roTarget === node) return;
@@ -678,21 +827,10 @@
     const viewport = window.visualViewport;
     const vw = viewport ? viewport.width : window.innerWidth;
     const vh = viewport ? viewport.height : window.innerHeight;
-    const vx = viewport ? viewport.offsetLeft : 0;
-    const vy = viewport ? viewport.offsetTop : 0;
-    if (vw <= 820) {
-      state.pinned = false;
-      host.classList.add('is-mobile');
-      host.style.left = Math.round(vx + 8) + 'px';
-      host.style.right = 'auto';
-      host.style.width = Math.max(240, Math.round(vw - 16)) + 'px';
-      host.style.maxHeight = Math.max(180, Math.min(560, Math.round(vh * 0.72))) + 'px';
-      host.style.bottom = 'auto';
-      host.style.top = Math.round(vy + Math.max(8, vh - host.offsetHeight - 8)) + 'px';
-      return;
-    }
+    state.pinned = false;
+    if (embedInDialog(c && c.dialog, c && c.editor, isMobileDevice(vw))) return;
 
-    host.classList.remove('is-mobile');
+    detachFromDialog();
     host.style.right = '';
     host.style.bottom = '';
     host.style.width = '';
@@ -726,7 +864,7 @@
     const anchor = c.dialog || c.editor;
     const r = anchor.getBoundingClientRect();
 
-    // 首选：弹层左侧
+    // 嵌入失败时的兜底：贴近弹层左侧
     const leftFit = r.left - W - GAP;
     if (leftFit >= GAP) {
       host.style.left = Math.round(leftFit) + 'px';
@@ -734,7 +872,7 @@
       return;
     }
 
-    // 次选：弹层右侧
+    // 左侧空间不足时退到右侧
     const rightFit = r.right + GAP;
     if (rightFit + W <= vw - GAP) {
       host.style.left = Math.round(rightFit) + 'px';
@@ -752,7 +890,11 @@
    * ------------------------------------------------------------------ */
 
   P.generate = async function generate() {
-    if (!state.open || state.loading || !state.tweet) return;
+    if (!state.open || state.loading) return;
+    if (!state.tweet) {
+      setStatus('已在回复弹层中打开 RIX；正在读取推文…', 'busy');
+      return;
+    }
     const fresh = D.findComposer();
     if (!state.pending && !matchesComposer(fresh, state.tweet)) {
       U.toast(T('回复对象已变化，请重新打开这条推文的回复面板'), 'err');
@@ -818,11 +960,14 @@
   };
 
   function matchesComposer(composer, tweet) {
-    if (!composer || !composer.dialog || !composer.isReply) return false;
-    const extracted = D.extractTargetTweet(composer);
+    if (!composer || !composer.dialog) return false;
+    const knownDialog = state.composer && state.composer.dialog === composer.dialog;
+    if (!composer.isReply && !knownDialog) return false;
+    const replyComposer = composer.isReply ? composer : Object.assign({}, composer, { isReply: true });
+    const extracted = D.extractTargetTweet(replyComposer);
     if (extracted) {
       return U.sameTweet(extracted, tweet) || !!(D.matchesTargetSnapshot &&
-        D.matchesTargetSnapshot(composer, state.targetSnapshot, tweet, extracted));
+        D.matchesTargetSnapshot(replyComposer, state.targetSnapshot, tweet, extracted));
     }
     // 无法读取正文时，只信任 P.open 用一次性点击兜底绑定过的那个弹层。
     return !!(state.composerHintOnly && state.composer &&
@@ -1082,7 +1227,7 @@
         <div class="xai-it__x">${U.escapeHtml(t)}</div>
         <div class="xai-it__f">
           <span class="xai-chip${over ? ' xai-chip--warn' : ''}">${w}/280${over ? ' ' + U.escapeHtml(T('超长')) : ''}</span>
-          <button class="xai-it__cp" data-txt="${U.escapeHtml(t)}">${U.escapeHtml(T('复制'))}</button>
+          <button type="button" class="xai-it__cp" data-txt="${U.escapeHtml(t)}">${U.escapeHtml(T('复制'))}</button>
           <span class="xai-it__u">${U.escapeHtml(T('填入'))} →</span>
         </div>
       </div>`;
@@ -1156,6 +1301,7 @@
   };
 
   P.isOpen = () => state.open;
+  P.isOpenFor = (dialog) => !!(state.open && state.composer && state.composer.dialog === dialog);
 
   /**
    * 测试钩子：直接注入候选结果并渲染，跳过真实 AI 调用。

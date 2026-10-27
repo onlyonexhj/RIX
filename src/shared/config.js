@@ -369,13 +369,7 @@
   async function sendConfigMessage(type, payload) {
     const writeLocally = async () => {
       const reset = type === 'xai:resetConfig';
-      const cfg = await writeConfig(payload || {}, reset);
-      if ((reset || (payload && payload.enabled === false)) &&
-          XAI.proxy && XAI.proxy.clearLegacyOverride) {
-        const result = await XAI.proxy.clearLegacyOverride();
-        if (!result.ok) throw new Error('配置已保存，但清理旧代理覆盖失败：' + result.message);
-      }
-      return cfg;
+      return writeConfig(payload || {}, reset);
     };
 
     let response;

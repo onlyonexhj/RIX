@@ -24,6 +24,13 @@
   let replyClick = null; // 一次性兜底，只供紧接着打开的回复弹层消费
   let pendingOpenTimer = 0;
   let watcherRevision = 0;
+  let lastDetectionSignature = '';
+
+  function debugLog(stage, details) {
+    if (!cfg.debug) return;
+    console.info('[RIX diagnostic]', stage, details || {});
+  }
+  XAI.debugLog = debugLog;
 
   /* ------------------------------------------------------------------ *
    * 初始化
@@ -32,16 +39,24 @@
   async function init() {
     cfg = await XAI.getConfig();
     refreshLocale();
-    if (cfg.debug) console.log('[XAI] init', cfg);
+    debugLog('content-script-initialized', {
+      hostname: location.hostname,
+      enabled: cfg.enabled,
+      userAgent: navigator.userAgent,
+    });
 
     // SPA 路由切换后配置可能变了
-    chrome.storage.onChanged.addListener(async (changes, area) => {
-      if (area === 'local' && changes[XAI.storageKey]) {
-        cfg = changes[XAI.storageKey].newValue || XAI.defaults;
-        Promise.resolve().then(refreshLocale);
-        applyEnabled();
-      }
-    });
+    if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
+      chrome.storage.onChanged.addListener(async (changes, area) => {
+        if (area === 'local' && changes[XAI.storageKey]) {
+          cfg = changes[XAI.storageKey].newValue || XAI.defaults;
+          Promise.resolve().then(refreshLocale);
+          applyEnabled();
+        }
+      });
+    } else {
+      debugLog('storage-change-listener-unavailable');
+    }
 
     document.addEventListener('click', onClick, true);
 
@@ -77,9 +92,41 @@
     // MutationObserver 在 X 这种全量重渲染页面上会被淹没，得不偿失。
     setInterval(() => {
       if (!cfg.enabled) return;
-      const composer = D.findComposer();
+      const detectedComposer = D.findComposer();
+      const editorCount = document.querySelectorAll(D.SEL.editor.join(',')).length;
+      const dialogCount = document.querySelectorAll('[role="dialog"], [data-testid="sheetDialog"]').length;
+      const editor = detectedComposer && detectedComposer.editor;
+      const dialog = detectedComposer && detectedComposer.dialog;
+      const detectionSignature = detectedComposer
+        ? `composer:${detectedComposer.isReply}:${editor && editor.getAttribute('data-testid') || ''}:${dialog && dialog.getAttribute('data-testid') || ''}`
+        : `none:${editorCount}:${dialogCount}`;
+      if (detectionSignature !== lastDetectionSignature) {
+        lastDetectionSignature = detectionSignature;
+        debugLog('composer-detection', {
+          found: !!detectedComposer,
+          isReply: !!(detectedComposer && detectedComposer.isReply),
+          editorCount,
+          dialogCount,
+          editorTag: editor && editor.tagName,
+          editorTestId: editor && editor.getAttribute('data-testid'),
+          editorRole: editor && editor.getAttribute('role'),
+          editorContentEditable: editor && editor.getAttribute('contenteditable'),
+          dialogTag: dialog && dialog.tagName,
+          dialogRole: dialog && dialog.getAttribute('role'),
+          dialogTestId: dialog && dialog.getAttribute('data-testid'),
+        });
+      }
+      const hasFreshReplyClick = replyClick && replyClick.expiresAt >= Date.now();
+      // 移动版 X 的回复弹层有时不带可识别的 aria-label 或上下文条；
+      // 紧随已确认的原生回复按钮出现的弹层，可用这次点击作为回复类型证据。
+      const knownOpenDialog = detectedComposer && detectedComposer.dialog && P.isOpenFor(detectedComposer.dialog);
+      const composer = detectedComposer && detectedComposer.dialog && !detectedComposer.isReply &&
+        (hasFreshReplyClick || knownOpenDialog)
+        ? Object.assign({}, detectedComposer, { isReply: true })
+        : detectedComposer;
 
-      // 只跟真实弹层（role=dialog）走：时间线顶部的内联编辑器不算。
+      // 只跟真实回复容器走：支持 role=dialog 弹层和 Orion iOS 的整页 compose；
+      // 时间线顶部的内联编辑器不算。
       // 否则发完评论回到列表页，弹层关闭 -> 内联编辑器被当成「新弹层」，
       // 会误开面板并自动生成（2026-10-17 用户实测踩中）
       if (!composer || !composer.dialog || !composer.isReply) {
@@ -109,7 +156,10 @@
         pendingOpenTimer = setTimeout(async () => {
           pendingOpenTimer = 0;
           if (!cfg.enabled || revision !== watcherRevision) return;
-          const fresh = D.findComposer();
+          let fresh = D.findComposer();
+          if (fresh && fresh.dialog && !fresh.isReply && fallback && fallback.expiresAt >= Date.now()) {
+            fresh = Object.assign({}, fresh, { isReply: true });
+          }
           if (!fresh || !fresh.isReply || fresh.dialog !== node) {
             if (replyClick === fallback) replyClick = null;
             return;
@@ -117,13 +167,28 @@
 
           let tweet = D.extractTargetTweet(fresh);
           if (!tweet && fallback && fallback.expiresAt >= Date.now()) tweet = fallback.tweet;
-          if (replyClick === fallback) replyClick = null;
           try {
-            if (await P.open(fresh, tweet)) P.autoGenerate();
+            const opened = await P.open(fresh, tweet);
+            debugLog('panel-open-result', {
+              opened,
+              isReply: !!fresh.isReply,
+              hasTweet: !!tweet,
+              hasEditor: !!fresh.editor,
+            });
+            if (opened) {
+              if (tweet && replyClick === fallback) replyClick = null;
+              P.autoGenerate();
+            } else if (replyClick === fallback && fallback && fallback.expiresAt < Date.now()) {
+              replyClick = null;
+            }
           } catch (e) {
+            debugLog('panel-open-error', { message: String(e && e.message || e) });
             U.toast(T('打开回复面板失败：{error}', { error: String(e.message || e) }), 'err');
           }
         }, 260);
+      } else if (P.isOpen()) {
+        const hint = hasFreshReplyClick ? replyClick.tweet : null;
+        P.refreshTarget(composer, hint);
       }
     }, 400);
   }
@@ -140,6 +205,12 @@
       const art = D.findTweetArticle(e.target);
       const t = D.extractTweetFromArticle(art);
       replyClick = t ? { tweet: t, expiresAt: Date.now() + 10000 } : null;
+      debugLog('reply-button-click', {
+        testId: e.target.closest('[data-testid]') && e.target.closest('[data-testid]').getAttribute('data-testid'),
+        label: e.target.getAttribute('aria-label'),
+        articleFound: !!art,
+        tweetFound: !!t,
+      });
       return;
     }
 
@@ -148,5 +219,8 @@
 
   /* ------------------------------------------------------------------ */
 
-  init();
+  init().catch((error) => {
+    console.error('[RIX] content initialization failed', error);
+    debugLog('content-initialization-error', { message: String(error && error.message || error) });
+  });
 })(typeof window !== 'undefined' ? window : self);

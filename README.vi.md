@@ -33,12 +33,11 @@ Các ảnh chụp bên dưới sử dụng ngôn ngữ giao diện tương ứng
 | Nhiều gợi ý | Tạo 1–5 câu trả lời mỗi lần, với cách thể hiện khác nhau, thay vì chỉ viết lại cùng một câu |
 | **Tùy chỉnh prompt** | **Tùy chỉnh hoàn toàn mẫu system / user, nội suy 15 `{{biến}}` và xem trước ngay** |
 | **Truyền trực tuyến** | **Hiển thị từng gợi ý ngay khi gợi ý đó hoàn chỉnh, không cần chờ tạo xong tất cả; tốc độ thực tế phụ thuộc mô hình và mạng** |
-| **Kéo thả bảng gợi ý** | Giữ thanh tiêu đề để kéo; vị trí được cố định sau khi thả; nhấp đúp để đặt lại |
+| Bảng trong hộp thoại trả lời | Trên cả máy tính và điện thoại, RIX hiển thị dưới ô trả lời của X với cùng bố cục |
 | Tự động + 8 phong cách | Tự chọn giọng điệu, hoặc chọn hài hước / chuyên nghiệp / sắc sảo / đồng cảm / trái chiều / Meme / dịch và trau chuốt / châm biếm |
 | Điền bằng một lần nhấp | Nhấp gợi ý để điền vào trình soạn thảo Draft.js; **bộ đếm ký tự và nút đăng vẫn cập nhật bình thường** |
 | Theo dõi yêu cầu lâu | Hiển thị thời gian đã chạy và độ trễ đến nội dung đầu tiên; có thanh tiến trình sau 30 giây; có thể «Dừng» bất cứ lúc nào |
 | Thử lại khi lỗi | Khi xảy ra lỗi, nút chuyển thành «↻ Thử lại» và vẫn dùng được, không bị kẹt ở trạng thái vô hiệu hóa |
-| Không che hộp thoại | Ưu tiên đặt bảng gợi ý bên trái hộp thoại để bạn vẫn thấy ô soạn thảo và nút đăng |
 | Nhiều nhà cung cấp | Zhipu GLM / DeepSeek / OpenAI / Claude / Kimi / OpenRouter / tùy chỉnh (Ollama, vLLM, v.v.) |
 | Giao diện đa ngôn ngữ | 中文 / English / 日本語 / Tiếng Việt / 한국어; theo ngôn ngữ trình duyệt hoặc chọn thủ công |
 
@@ -60,7 +59,7 @@ Bạn có thể chọn «Ngôn ngữ giao diện» trong bảng trả lời, c�
 
 RIX không có phần cấu hình máy chủ proxy. Yêu cầu AI dùng proxy và đường mạng hiện tại của trình duyệt; tiện ích không thay thế, tắt hoặc sửa quy tắc proxy của trình duyệt. Nếu cần đổi proxy, hãy cấu hình trong trình duyệt hoặc hệ điều hành.
 
-Sau khi cập nhật, RIX gỡ cấu hình proxy ghi đè do phiên bản cũ để lại và trả quyền điều khiển cho trình duyệt. Từ đó, RIX không thay đổi quy tắc proxy.
+Yêu cầu AI sử dụng cài đặt mạng và proxy hiện tại của trình duyệt. RIX không thay đổi quy tắc proxy của trình duyệt.
 
 Thẻ Mạng chỉ còn tùy chọn «Truyền trực tuyến». Khi bật, các câu trả lời đã hoàn tất sẽ hiện dần trong lúc AI tạo nội dung, giúp bạn xem kết quả sớm hơn khi mạng chậm.
 
@@ -69,9 +68,7 @@ Thẻ Mạng chỉ còn tùy chọn «Truyền trực tuyến». Khi bật, các
 ---
 ## Thao tác với bảng gợi ý
 
-- **Kéo:** Giữ thanh tiêu đề có biểu tượng `⠿` để kéo. Sau khi kéo, bảng sẽ **cố định tại vị trí bạn đặt**, không còn tự di chuyển theo hộp thoại.
-- **Đặt lại vị trí:** Nhấp đúp thanh tiêu đề hoặc nhấp nút «Đặt lại vị trí» ở bên phải thanh tiêu đề.
-- Khi đóng hộp thoại soạn trả lời rồi mở một hộp thoại mới, bảng sẽ lại tự đặt cạnh hộp thoại.
+RIX luôn hiển thị bên dưới ô trả lời của X. Nhấp vào một gợi ý để chèn vào ô soạn thảo phía trên. Khi đóng hộp thoại trả lời của X, bảng RIX cũng đóng theo.
 
 ---
 
@@ -89,7 +86,7 @@ Chrome trên máy tính cần phiên bản 121 trở lên.
 
 ### Orion trên iPhone và iPad
 
-Dùng cùng bộ cài RIX, không cần bản riêng. Trong cài đặt Orion, bật tiện ích Chrome rồi thêm RIX từ trang Extensions của Orion (qua Chrome Web Store hoặc tệp ZIP của dự án). Mở X và nhấn Trả lời để hiện bảng ở cạnh dưới màn hình. Orion trên iOS không cung cấp API cài đặt proxy cho tiện ích. RIX không cấu hình proxy; yêu cầu AI dùng cài đặt mạng hiện tại của Orion. Hỗ trợ tiện ích trên Orion iOS vẫn đang thử nghiệm; hãy dùng phiên bản Orion mới nhất.
+Dùng cùng bộ cài RIX, không cần bản riêng. Trong cài đặt Orion, bật tiện ích Chrome rồi thêm RIX từ trang Extensions của Orion (qua Chrome Web Store hoặc tệp ZIP của dự án). Mở X và nhấn Trả lời để hiện bảng RIX bên dưới ô trả lời, với bố cục giống trên máy tính. Orion trên iOS không cung cấp API cài đặt proxy cho tiện ích. RIX không cấu hình proxy; yêu cầu AI dùng cài đặt mạng hiện tại của Orion. Hỗ trợ tiện ích trên Orion iOS vẫn đang thử nghiệm; hãy dùng phiên bản Orion mới nhất.
 
 ### Cấu hình
 
@@ -179,7 +176,6 @@ src/
     i18n.js                   Từ điển giao diện 5 ngôn ngữ, nhận diện ngôn ngữ trình duyệt, chuyển ngôn ngữ tức thời
     utils.js                  Phân tích đầu ra mô hình, nhận diện ngôn ngữ, đếm ký tự, thông báo toast
     prompt.js                 ★ Tạo mẫu prompt + nội suy biến (dùng chung cho xem trước và gửi)
-    proxy.js                  ★ Gỡ cấu hình proxy cũ còn sót khi cập nhật (chỉ dùng trong service worker)
   content/
     detector.js               ★ Nhận diện hộp thoại + trích xuất nội dung bài đăng
     editor.js                 ★ Đọc/ghi trình soạn thảo Draft.js (phần cốt lõi của điền nội dung)
@@ -318,10 +314,10 @@ python tools/make_icons.py
 Đáp: Trước hết hãy kiểm tra «Truyền trực tuyến» đã bật chưa (mặc định bật). Các gợi ý đã nhận đầy đủ có thể hiện trước; thanh trạng thái cho biết thời gian đến nội dung đầu tiên, «x.x s». Nếu vẫn chậm, hãy kiểm tra cài đặt mạng hoặc proxy hiện tại của trình duyệt. Mô hình suy luận cũng có thể dành thời gian suy nghĩ trước khi xuất nội dung; bạn có thể dùng «Tắt suy nghĩ sâu» nếu nhà cung cấp hỗ trợ, hoặc đổi mô hình theo nhu cầu.
 
 **Hỏi: RIX có cấu hình hoặc tắt proxy của trình duyệt không?**
-Đáp: Không. Yêu cầu AI dùng proxy và cài đặt mạng hiện tại của trình duyệt. RIX không có ô nhập máy chủ proxy và không sửa quy tắc proxy của trình duyệt. Khi cập nhật, RIX gỡ cấu hình ghi đè còn sót từ phiên bản cũ.
+Đáp: Không. Yêu cầu AI dùng proxy và cài đặt mạng hiện tại của trình duyệt. RIX không có ô nhập máy chủ proxy và không sửa quy tắc proxy của trình duyệt.
 
-**Hỏi: Bảng gợi ý che hộp thoại hoặc tôi muốn đặt ở chỗ khác?**
-Đáp: Giữ thanh tiêu đề có biểu tượng `⠿` và kéo đến vị trí mong muốn. Sau khi kéo, bảng cố định tại đó và không tự di chuyển theo hộp thoại. Nhấp đúp thanh tiêu đề hoặc nhấp «Đặt lại vị trí» để khôi phục định vị tự động.
+**Hỏi: Không thấy bảng RIX trong hộp thoại trả lời?**
+Đáp: Hãy bật tiện ích và mở hộp thoại bằng nút Trả lời trên bài đăng X. Nếu vừa cài đặt hoặc cập nhật tiện ích, hãy tải lại tiện ích rồi làm mới trang X.
 
 **Hỏi: Sau khi tùy chỉnh mẫu, AI không làm theo hoặc không phân tích được nhiều câu trả lời?**
 Đáp: ① Giữ «Định dạng đầu ra = Mảng JSON nghiêm ngặt»; ② Kiểm tra mẫu không có chỉ dẫn mâu thuẫn như «chỉ xuất một câu trả lời»; ③ Nhấp «Xem trước prompt» để chắc chắn `{{count}}` đã được thay bằng số câu bạn muốn.

@@ -26,6 +26,8 @@
     ['复位到默认位置', 'Restore default position', '既定の位置に戻す', 'Khôi phục vị trí mặc định', '기본 위치로 복원'],
     ['按住拖动可移动面板，双击此处复位', 'Drag to move the panel; double-click to reset', 'ドラッグで移動、ダブルクリックで位置を戻します', 'Kéo để di chuyển bảng; nhấp đúp để đặt lại', '드래그하여 패널 이동, 두 번 클릭하여 위치 초기화'],
     ['回复对象', 'Replying to', '返信先', 'Đang trả lời', '답글 대상'],
+    ['已在回复弹层中打开 RIX；正在读取推文…', 'RIX is open in the reply dialog; reading the post…', '返信画面で RIX を開きました。ポストを読み込んでいます…', 'RIX đã mở trong hộp trả lời; đang đọc bài đăng…', '답글 창에서 RIX가 열렸습니다. 게시물을 읽는 중…'],
+    ['已识别回复对象', 'Reply target identified', '返信先を確認しました', 'Đã nhận diện đối tượng trả lời', '답글 대상을 확인했습니다'],
     ['风格', 'Style', 'スタイル', 'Phong cách', '스타일'],
     ['条数', 'Count', '件数', 'Số lượng', '개수'],
     ['生成回复', 'Generate replies', '返信を生成', 'Tạo câu trả lời', '답글 생성'],

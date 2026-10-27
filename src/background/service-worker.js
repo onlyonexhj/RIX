@@ -20,8 +20,7 @@ if (typeof importScripts === 'function') {
   importScripts(
     '../shared/config.js',
     '../shared/utils.js',
-    '../shared/prompt.js',
-    '../shared/proxy.js'
+    '../shared/prompt.js'
   );
 }
 
@@ -29,7 +28,6 @@ const XAI = self.XAI;
 // 提示词构建已抽到 shared/prompt.js（settings 预览与实际发送共用同一份逻辑）
 const buildPrompt = XAI.buildPrompt;
 const U = XAI.utils;
-let proxyLifecycle = Promise.resolve();
 
 /* ================================================================== *
  * 消息路由
@@ -61,25 +59,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return true;
 
     case 'xai:setConfig':
-      proxyLifecycle.then(() => XAI.setConfig(msg.payload || {}))
-        .then(async (cfg) => {
-          if (msg.payload && msg.payload.enabled === false) {
-            const result = await XAI.proxy.clearLegacyOverride();
-            if (!result.ok) throw new Error('配置已保存，但清理代理失败：' + result.message);
-          }
-          return cfg;
-        })
+      XAI.setConfig(msg.payload || {})
         .then((cfg) => sendResponse({ ok: true, data: cfg }))
         .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
       return true;
 
     case 'xai:resetConfig':
-      proxyLifecycle.then(() => XAI.resetConfig())
-        .then(async (cfg) => {
-          const result = await XAI.proxy.clearLegacyOverride();
-          if (!result.ok) throw new Error('配置已重置，但清理代理失败：' + result.message);
-          return cfg;
-        })
+      XAI.resetConfig()
         .then((cfg) => sendResponse({ ok: true, data: cfg }))
         .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
       return true;
@@ -533,7 +519,6 @@ async function handleGenerate(payload = {}) {
   let timer;
   const started = Date.now();
   try {
-    await proxyLifecycle;
     // 任务必须在第一次 await 之前登记，配置读取期间也接受取消。
     const cfg = await XAI.getConfig();
     throwIfAborted(controller.signal);
@@ -597,7 +582,6 @@ async function handleGenerateStream(port, payload = {}) {
   };
 
   try {
-    await proxyLifecycle;
     // 在读取配置前监听断开，避免面板已关闭后仍然启动收费请求。
     port.onDisconnect.addListener(onDisconnect);
     const cfg = await XAI.getConfig();
@@ -646,7 +630,6 @@ async function handleGenerateStream(port, payload = {}) {
 
 /** 设置页「测试连接」 */
 async function handleTest(cfgIn) {
-  await proxyLifecycle;
   const cfg = cfgIn ? Object.assign(await XAI.getConfig(), cfgIn) : await XAI.getConfig();
   if (!cfg.apiKey) throw new Error('请先填写 API Key');
 
@@ -671,41 +654,19 @@ async function handleTest(cfgIn) {
 }
 
 chrome.runtime.onInstalled.addListener((details) => {
-  proxyLifecycle = (async () => {
-    try {
-      if (details.reason === 'install') {
-        await XAI.storageSet({ [XAI.storageKey]: XAI.defaults });
-      } else {
-        // Remove obsolete proxy-mode fields from older RIX versions.
-        const cfg = await XAI.getConfig();
-        await XAI.storageSet({ [XAI.storageKey]: cfg });
-      }
-    } finally {
-      // Release any persistent whole-browser override from older RIX versions.
-      const result = await XAI.proxy.clearLegacyOverride();
-      if (!result.ok) throw new Error(result.message);
+  (async () => {
+    if (details.reason === 'install') {
+      await XAI.storageSet({ [XAI.storageKey]: XAI.defaults });
+    } else {
+      // Persist migrated settings after legacy options are removed.
+      const cfg = await XAI.getConfig();
+      await XAI.storageSet({ [XAI.storageKey]: cfg });
     }
 
     if (details.reason === 'install') {
       chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html') + '#welcome' });
     }
   })().catch((error) => {
-    console.error('Could not migrate RIX settings or release an old proxy override:', error);
+    console.error('Could not initialize or migrate RIX settings:', error);
   });
 });
-
-/* Clear a legacy proxy override left by an older RIX version. */
-if (chrome.runtime.onStartup && chrome.runtime.onStartup.addListener) {
-  chrome.runtime.onStartup.addListener(() => {
-    proxyLifecycle = proxyLifecycle.then(async () => {
-      const result = await XAI.proxy.clearLegacyOverride();
-      if (!result.ok) throw new Error(result.message);
-    }).catch((error) => console.warn('Could not release a legacy RIX proxy override:', error));
-  });
-}
-
-if (chrome.runtime.onSuspend && chrome.runtime.onSuspend.addListener) {
-  chrome.runtime.onSuspend.addListener(() => {
-    XAI.proxy.clearLegacyOverride().catch(() => {});
-  });
-}
