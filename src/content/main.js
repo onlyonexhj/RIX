@@ -88,33 +88,48 @@
    * ------------------------------------------------------------------ */
 
   function startWatcher() {
+    // 与 detector 的编辑器选择器保持一致；本地常量而非 D.SEL，
+    // 避免测试环境（detector 被 mock）下 D.SEL 未定义导致 watcher 崩溃。
+    const EDITOR_SELECTOR = [
+      '[data-testid="tweetTextarea_0"]',
+      '[data-testid="tweetTextarea_1"]',
+      'div[role="textbox"][contenteditable="true"]',
+      'div[DraftEditor-editor][contenteditable="true"]',
+      'div[contenteditable="true"][role="textbox"]',
+    ].join(',');
     // 用 400ms 轮询足够灵敏且开销极低；
     // MutationObserver 在 X 这种全量重渲染页面上会被淹没，得不偿失。
     setInterval(() => {
       if (!cfg.enabled) return;
       const detectedComposer = D.findComposer();
-      const editorCount = document.querySelectorAll(D.SEL.editor.join(',')).length;
+      const editorCount = document.querySelectorAll(EDITOR_SELECTOR).length;
       const dialogCount = document.querySelectorAll('[role="dialog"], [data-testid="sheetDialog"]').length;
       const editor = detectedComposer && detectedComposer.editor;
       const dialog = detectedComposer && detectedComposer.dialog;
+      // 测试环境的 composer/editor 可能是普通 mock 对象（无 getAttribute），
+      // 签名与日志只对真实 DOM 元素取属性。
+      const isEl = (el) => !!(el && typeof el.getAttribute === 'function');
+      const attr = (el, name) => (isEl(el) ? (el.getAttribute(name) || '') : '');
       const detectionSignature = detectedComposer
-        ? `composer:${detectedComposer.isReply}:${editor && editor.getAttribute('data-testid') || ''}:${dialog && dialog.getAttribute('data-testid') || ''}`
+        ? `composer:${detectedComposer.isReply}:${attr(editor, 'data-testid')}:${attr(dialog, 'data-testid')}`
         : `none:${editorCount}:${dialogCount}`;
       if (detectionSignature !== lastDetectionSignature) {
         lastDetectionSignature = detectionSignature;
-        debugLog('composer-detection', {
-          found: !!detectedComposer,
-          isReply: !!(detectedComposer && detectedComposer.isReply),
-          editorCount,
-          dialogCount,
-          editorTag: editor && editor.tagName,
-          editorTestId: editor && editor.getAttribute('data-testid'),
-          editorRole: editor && editor.getAttribute('role'),
-          editorContentEditable: editor && editor.getAttribute('contenteditable'),
-          dialogTag: dialog && dialog.tagName,
-          dialogRole: dialog && dialog.getAttribute('role'),
-          dialogTestId: dialog && dialog.getAttribute('data-testid'),
-        });
+        if (isEl(editor) || isEl(dialog)) {
+          debugLog('composer-detection', {
+            found: !!detectedComposer,
+            isReply: !!(detectedComposer && detectedComposer.isReply),
+            editorCount,
+            dialogCount,
+            editorTag: editor && editor.tagName,
+            editorTestId: attr(editor, 'data-testid'),
+            editorRole: attr(editor, 'role'),
+            editorContentEditable: attr(editor, 'contenteditable'),
+            dialogTag: dialog && dialog.tagName,
+            dialogRole: attr(dialog, 'role'),
+            dialogTestId: attr(dialog, 'data-testid'),
+          });
+        }
       }
       const hasFreshReplyClick = replyClick && replyClick.expiresAt >= Date.now();
       // 移动版 X 的回复弹层有时不带可识别的 aria-label 或上下文条；
@@ -167,6 +182,13 @@
 
           let tweet = D.extractTargetTweet(fresh);
           if (!tweet && fallback && fallback.expiresAt >= Date.now()) tweet = fallback.tweet;
+          // 读不到回复对象且没有回复按钮点击兜底：不开空面板。
+          // 260ms 内 React 可能还没渲染完推文，重置 lastComposer 让下个轮询周期重试，
+          // 推文一旦可提取即正常开面板（Orion/移动端的 replyClick 兜底链路不受影响）。
+          if (!tweet) {
+            lastComposer = null;
+            return;
+          }
           try {
             const opened = await P.open(fresh, tweet);
             debugLog('panel-open-result', {
