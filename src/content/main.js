@@ -182,13 +182,8 @@
 
           let tweet = D.extractTargetTweet(fresh);
           if (!tweet && fallback && fallback.expiresAt >= Date.now()) tweet = fallback.tweet;
-          // 读不到回复对象且没有回复按钮点击兜底：不开空面板。
-          // 260ms 内 React 可能还没渲染完推文，重置 lastComposer 让下个轮询周期重试，
-          // 推文一旦可提取即正常开面板（Orion/移动端的 replyClick 兜底链路不受影响）。
-          if (!tweet) {
-            lastComposer = null;
-            return;
-          }
+          // 无推文时仍以 pending 状态开面板（panel.js 会显示「正在读取推文…」），
+          // autoGenerate 与 generate 对空推文自会跳过，不会误生成。
           try {
             const opened = await P.open(fresh, tweet);
             debugLog('panel-open-result', {
