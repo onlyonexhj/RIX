@@ -167,6 +167,7 @@ function environment(patch = {}, withMain = false) {
   XAI.setConfig = async (delta) => { if (saveGate) await saveGate.promise; saved = { ...saved, ...delta }; return { ...saved }; };
   XAI.utils.toast = (text) => notices.push(text);
   XAI.detector = {
+    SEL: realDetector.SEL,
     detectIsReply,
     findComposer: () => current,
     extractTargetTweet: (c) => c.tweet || null,
@@ -181,7 +182,8 @@ function environment(patch = {}, withMain = false) {
   const tweetB = { author: 'B', handle: '@b', text: 'tweet B', url: 'https://x.com/b/status/200' };
   const composer = (tweet, id) => {
     const dialog = doc.createElement('div'); dialog.setAttribute('role', 'dialog'); doc.body.appendChild(dialog);
-    return { dialog, editor: { id }, tweet, isReply: true };
+    const editor = doc.createElement('div'); editor.id = id;
+    return { dialog, editor, tweet, isReply: true };
   };
   const a = composer(tweetA, 'editorA'), b = composer(tweetB, 'editorB');
   current = a;
@@ -291,7 +293,12 @@ async function run() {
     await e.doc.fire('click', { target: reply }); e.a.tweet = null;
     await e.tick(); await e.runTimeouts(); assert.equal(e.P.isOpen(), true);
     e.current(null); await e.tick(); assert.equal(e.P.isOpen(), false);
-    e.b.tweet = null; e.current(e.b); await e.tick(); await e.runTimeouts(); assert.equal(e.P.isOpen(), false);
+    e.b.tweet = null; e.current(e.b); await e.tick(); await e.runTimeouts();
+    // 新版允许以「等待识别回复对象」的 pending 状态打开另一个弹层，
+    // 但不能再拿 A 的推文自动生成。
+    assert.equal(e.P.isOpenFor(e.b.dialog), true);
+    assert.match(e.element('.xai-st').textContent, /正在读取推文/);
+    assert.equal(e.requests().length, 0);
   });
   await test('closing while configuration loads prevents an async open from reopening', async () => {
     const e = environment(); const gate = deferred(); e.getGate(gate);
