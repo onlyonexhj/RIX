@@ -235,7 +235,19 @@
   /** 从弹层提取回复对象；返回 { author, handle, text, url, time, media } 或 null。 */
   D.extractTargetTweet = function extractTargetTweet(composer) {
     const card = findTargetCard(composer);
-    return card ? D.parseTweetCard(card, composer.dialog) : null;
+    const parsed = card ? D.parseTweetCard(card, composer.dialog) : null;
+    if (parsed) return parsed;
+
+    // 新版回复弹层偶尔只保留输入框，不再复制原推卡；状态详情页可退回页面主推文。
+    const status = String((location && location.pathname) || '').match(/\/status\/(\d+)/);
+    if (!status) return null;
+    for (const art of document.querySelectorAll(D.CARD_SELECTOR)) {
+      if (composer && composer.dialog && composer.dialog.contains(art)) continue;
+      if (!art.querySelector('a[href*="/status/' + status[1] + '"]')) continue;
+      const tweet = D.parseTweetCard(art, art);
+      if (tweet) return tweet;
+    }
+    return null;
   };
 
   /**
