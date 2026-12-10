@@ -14,15 +14,31 @@
   const U = XAI.utils;
   const E = (XAI.editor = {});
 
+  function isTextarea(editor) {
+    return !!editor && editor.tagName === 'TEXTAREA';
+  }
+  E.isTextarea = isTextarea;
+
   /** 读取编辑器当前纯文本 */
   E.getText = function getText(editor) {
     if (!editor) return '';
-    return U.cleanText(editor.innerText);
+    return U.cleanText(isTextarea(editor) ? editor.value : editor.innerText);
   };
 
   /** 清空编辑器内容 */
   E.clear = function clear(editor) {
     if (!editor) return;
+    if (isTextarea(editor)) {
+      E._writeNative(editor, '');
+      E._dispatchInput(editor, '');
+      try {
+        editor.focus();
+        editor.setSelectionRange(0, 0);
+      } catch (e) {
+        /* noop */
+      }
+      return;
+    }
     try {
       const sel = window.getSelection();
       const range = document.createRange();
@@ -50,6 +66,19 @@
 
     editor.focus();
 
+    // 新版 X 的回复框是 React 受控 <textarea>，没有 Draft 状态，
+    // 原生 value setter + input/change 就是最短路径。
+    if (isTextarea(editor)) {
+      E._writeNative(editor, value);
+      E._dispatchInput(editor, value);
+      E._caretToEnd(editor);
+      if (editor.value !== value) {
+        E._writeNative(editor, value);
+        E._dispatchInput(editor, value);
+      }
+      return true;
+    }
+
     // 1) 先清空（Draft 对 delete 敏感，execCommand 最稳）
     E.clear(editor);
 
@@ -74,6 +103,20 @@
 
   /** 原生 setter 写入（绕过 React 的劫持） */
   E._writeNative = function _writeNative(editor, value) {
+    if (isTextarea(editor)) {
+      try {
+        const proto = window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype;
+        const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+        if (desc && desc.set) {
+          desc.set.call(editor, value);
+          return;
+        }
+      } catch (e) {
+        /* fallthrough */
+      }
+      editor.value = value;
+      return;
+    }
     try {
       const desc = Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, 'textContent');
       if (desc && desc.set) {
@@ -118,6 +161,15 @@
   };
 
   E._caretToEnd = function _caretToEnd(editor) {
+    if (isTextarea(editor)) {
+      try {
+        const len = String(editor.value || '').length;
+        editor.setSelectionRange(len, len);
+      } catch (e) {
+        /* noop */
+      }
+      return;
+    }
     try {
       const sel = window.getSelection();
       const range = document.createRange();

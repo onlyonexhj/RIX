@@ -24,8 +24,10 @@
       '[data-testid="tweetTextarea_1"]',
     ],
 
-    // Draft.js 编辑器
+    // 编辑器：新版是 <textarea aria-label="发布你的回复">，老版是 Draft.js
     editor: [
+      'textarea[aria-label*="回复"]',
+      'textarea[aria-label*="Reply" i]',
       '[data-testid="tweetTextarea_0"]',
       '[data-testid="tweetTextarea_1"]',
       'div[role="textbox"][contenteditable="true"][aria-multiline="true"]',
@@ -40,8 +42,8 @@
       '[data-testid="tweet"]',
     ],
 
-    // 推文正文
-    tweetText: ['[data-testid="tweetText"]', 'div[lang][dir]', 'div[dir][lang]'],
+    // 推文正文（新版去掉了 data-testid，但保留 lang + dir="auto"）
+    tweetText: ['[data-testid="tweetText"]', 'div[lang][dir="auto"]', 'div[lang][dir]', 'div[dir][lang]'],
 
     // 用户名区域
     userName: ['[data-testid="User-Name"]', '[dir="ltr"][role="link"] span'],
@@ -58,6 +60,9 @@
       'button[aria-label*="Reply"]',
     ],
   };
+
+  // 新版推文/引用卡是普通 article；老版带 data-testid="tweet"
+  D.CARD_SELECTOR = '[data-testid="tweet"], article, [role="article"]';
 
   /** matches() 的安全封装（选择器非法时返回 false 而不是抛错） */
   function safeMatch(el, sel) {
@@ -150,6 +155,10 @@
   /** 判断该弹层是「回复」还是「新发帖」 */
   function detectIsReply(dialog, editor) {
     if (!dialog) return false;
+    // 新版回复框的 aria-label 直接写着「发布你的回复」，比标题更可靠
+    // （弹层标题可能仍是「创建帖子」）。
+    const editorLabel = (editor && editor.getAttribute && editor.getAttribute('aria-label')) || '';
+    if (/回复|reply|返信/i.test(editorLabel)) return true;
     // 回复上下文条或明确的弹层标签是强证据。
     if (dialog.querySelector('[data-testid="replyContextBar"]')) return true;
     const al = dialog.getAttribute('aria-label') || '';
@@ -203,15 +212,16 @@
     // 原推自身正文在嵌套引用卡之前；不能先选任意 quoteTweet，
     // 否则回复「评论 + 引用」时会把引用卡的作者/正文当成回复对象。
     let card = null;
-    for (const text of dialog.querySelectorAll('[data-testid="tweetText"]')) {
+    const textSelectors = '[data-testid="tweetText"], div[lang][dir="auto"], div[lang][dir]';
+    for (const text of dialog.querySelectorAll(textSelectors)) {
       if (!isOriginal(text)) continue;
-      const holder = text.closest('[data-testid="tweet"]');
+      const holder = text.closest(D.CARD_SELECTOR);
       card = holder && dialog.contains(holder) && isOriginal(holder) ? holder : text;
       break;
     }
     if (!card) {
       // 无文字的图片/视频推文仍通过编辑器之前的卡片读取作者和媒体。
-      for (const holder of dialog.querySelectorAll('[data-testid="tweet"], [data-testid="quoteTweet"]')) {
+      for (const holder of dialog.querySelectorAll(D.CARD_SELECTOR + ', [data-testid="quoteTweet"]')) {
         if (!isOriginal(holder)) continue;
         card = holder;
         break;
@@ -225,7 +235,19 @@
   /** 从弹层提取回复对象；返回 { author, handle, text, url, time, media } 或 null。 */
   D.extractTargetTweet = function extractTargetTweet(composer) {
     const card = findTargetCard(composer);
-    return card ? D.parseTweetCard(card, composer.dialog) : null;
+    const parsed = card ? D.parseTweetCard(card, composer.dialog) : null;
+    if (parsed) return parsed;
+
+    // 新版回复弹层偶尔只保留输入框，不再复制原推卡；状态详情页可退回页面主推文。
+    const status = String((location && location.pathname) || '').match(/\/status\/(\d+)/);
+    if (!status) return null;
+    for (const art of document.querySelectorAll(D.CARD_SELECTOR)) {
+      if (composer && composer.dialog && composer.dialog.contains(art)) continue;
+      if (!art.querySelector('a[href*="/status/' + status[1] + '"]')) continue;
+      const tweet = D.parseTweetCard(art, art);
+      if (tweet) return tweet;
+    }
+    return null;
   };
 
   /**
@@ -272,6 +294,41 @@
     return true;
   };
 
+  const RESERVED_PATH = /^(home|explore|notifications|messages|i|search|settings|compose|login|logout|signup|tos|privacy|jobs|intent|hashtag)$/i;
+
+  /**
+   * 新版 X 去掉了 User-Name testid，但头像/昵称仍是 /<handle> 单段链接。
+   * 优先返回带昵称文本的链接，其次任意一个单段个人页链接。
+   */
+  function profileAnchor(cardEl, rootEl) {
+    for (const scope of [cardEl, rootEl]) {
+      if (!scope || !scope.querySelectorAll) continue;
+      const links = [];
+      for (const a of scope.querySelectorAll('a[href]')) {
+        // 正文里的 @提及 也是 /handle 链接，不能当作者
+        if (a.closest('[data-testid="tweetText"], div[lang][dir], [contenteditable="true"]')) continue;
+        let p;
+        try {
+          p = new URL(a.getAttribute('href'), location.href);
+        } catch (e) {
+          continue;
+        }
+        if (!/(^|\.)(x|twitter)\.com$/i.test(p.hostname)) continue;
+        const seg = p.pathname.split('/').filter(Boolean);
+        if (seg.length !== 1 || RESERVED_PATH.test(seg[0])) continue;
+        links.push({ a: a, seg: seg[0] });
+      }
+      for (const link of links) {
+        const text = U.cleanText(link.a.innerText || '');
+        if (text && !text.startsWith('@')) {
+          return { seg: link.seg, name: text.split(/\s*·\s*/)[0].trim() };
+        }
+      }
+      if (links.length) return { seg: links[0].seg, name: '' };
+    }
+    return null;
+  }
+
   /**
    * 从一条推文卡片解析出结构化信息。
    * cardEl: 推文节点；scope: 用于查询用户名的更大范围（弹层里用户名在卡片外）
@@ -313,6 +370,13 @@
         displayName = raw.replace(m[0], '').trim().split(/\s*·\s*/)[0].trim();
       }
     }
+    if (!handle) {
+      const prof = profileAnchor(cardEl, rootEl);
+      if (prof) {
+        handle = '@' + prof.seg;
+        if (!displayName) displayName = prof.name;
+      }
+    }
 
     // 时间 + 链接：卡片内优先，取不到就回溯到弹层范围
     // （弹层结构里 <time> 常与 tweetText 平级，不在卡片内部）
@@ -345,8 +409,8 @@
       (cardEl.nodeType === 1 && cardEl.matches && safeMatch(cardEl, sel)) ||
       !!cardEl.querySelector(sel) ||
       (rootEl !== cardEl && !!rootEl.querySelector(sel));
-    if (hasMedia('[data-testid="tweetPhoto"]')) media.push('image');
-    if (hasMedia('[data-testid="videoPlayer"]')) media.push('video');
+    if (hasMedia('[data-testid="tweetPhoto"]') || hasMedia('img[src*="pbs.twimg.com/media/"]')) media.push('image');
+    if (hasMedia('[data-testid="videoPlayer"]') || hasMedia('video')) media.push('video');
     if (hasMedia('[data-testid="card.wrapper"]')) media.push('link');
 
     // 图片 URL：只取推文媒体图（pbs.twimg.com/media/），头像(profile_images)天然被排除；
@@ -402,7 +466,7 @@
    * 3. 时间线推文（缓存原生回复按钮对应的推文）
    * ------------------------------------------------------------------ */
 
-  D.TWEET_ARTICLES = 'article[data-testid="tweet"], div[data-testid="tweet"]';
+  D.TWEET_ARTICLES = 'article[data-testid="tweet"], div[data-testid="tweet"], article, [role="article"]';
 
   D.findTweetArticle = function findTweetArticle(node) {
     if (!node) return null;
@@ -413,7 +477,11 @@
   D.isReplyButton = function isReplyButton(node) {
     if (!node || !node.closest) return false;
     if (node.closest('[data-testid="reply"]')) return true;
-    const lbl = node.getAttribute && (node.getAttribute('aria-label') || '');
-    return /^回复(?!\s*你的|您的)/.test(lbl) || /^Reply$/.test(lbl);
+    // 点击可能落在按钮内部的 svg/span 上，往上找带 aria-label 的按钮
+    const btn = node.closest('button[aria-label], [role="button"][aria-label]') || node;
+    const lbl = btn.getAttribute && (btn.getAttribute('aria-label') || '');
+    if (!lbl || /排序|sort/i.test(lbl)) return false;
+    // 新版标签形如「3 条回复。回复」，老版是裸「回复」
+    return /条回复。回复$/.test(lbl) || /^回复(?!\s*你的|您的)/.test(lbl) || /^Reply$/i.test(lbl);
   };
 })(typeof window !== 'undefined' ? window : self);
